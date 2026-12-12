@@ -278,3 +278,20 @@ docker compose up -d            # bật lại / áp dụng thay đổi trong .en
 free -h                         # RAM còn trống
 vcgencmd measure_temp           # nhiệt độ Pi (nên dưới 70°C)
 ```
+
+---
+
+## 12. Cập nhật code từ máy Windows lên Pi (upload_pi.cmd)
+
+Sửa code trong thư mục `DDTank41-Linux` trên máy Windows, rồi **nhấp đúp `upload_pi.cmd`**:
+
+1. Liệt kê các file khác với code gốc trên GitHub và upload lên Pi (tự chuyển về dạng xuống dòng Linux).
+2. Hỏi mật khẩu SSH của Pi (gõ không hiện chữ).
+3. Build lại server trên Pi và hiện tiến độ build ngay trong cửa sổ.
+4. Đợi tới khi server báo `All services are running`.
+
+Đóng cửa sổ giữa chừng thì build **vẫn chạy tiếp** trên Pi (xem lại bằng `tail -f ~/rebuild.log`).
+Server chạy nền: thoát ra hay khởi động lại Pi thì server vẫn chạy.
+
+Đổi IP hoặc user của Pi: sửa 2 dòng `PI_HOST`, `PI_USER` trong `upload_pi.cmd`.
+Cần cài sẵn trên Windows: Git for Windows và PuTTY.
