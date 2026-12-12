@@ -40,6 +40,7 @@ namespace GameAdmin.Web
             string root = ResolvePath(ConfigurationManager.AppSettings["Admin.Root"] ?? "../../../../GameAdmin");
             string urls = ConfigurationManager.AppSettings["Admin.Urls"] ?? "http://127.0.0.1:8081";
             string password = ConfigurationManager.AppSettings["Admin.Password"] ?? "";
+            loginHint = password;
             log.InfoFormat("Site root: {0}", root);
             if (password.Length == 0)
             {
@@ -229,6 +230,11 @@ namespace GameAdmin.Web
             return !string.IsNullOrEmpty(url) && url.StartsWith('/') && !url.StartsWith("//") && !url.StartsWith("/\\");
         }
 
+        // Requested by the server owner: the admin password printed in the bottom-right corner of the login page,
+        // in the page's background colour (#b6b7bc, Site.css body). Hidden from the eye only: anyone who selects the
+        // page (Ctrl+A) or views its source can read it.
+        private static string loginHint = "";
+
         private static string LoginPage(string returnUrl, bool failed)
         {
             return "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Tank Manager - Login</title>"
@@ -237,7 +243,11 @@ namespace GameAdmin.Web
                 + (failed ? "<p style=\"color:#FF0000\">Sai mật khẩu.</p>" : "")
                 + "<form method=\"post\" action=\"/login\"><input type=\"hidden\" name=\"ReturnUrl\" value=\"" + WebUtility.HtmlEncode(returnUrl ?? "") + "\" />"
                 + "<label>Mật khẩu: <input type=\"password\" name=\"password\" autofocus /></label> <input type=\"submit\" value=\"Đăng nhập\" />"
-                + "</form></div></body></html>";
+                + "</form></div>"
+                + (loginHint.Length > 0
+                    ? "<div style=\"position:fixed;right:8px;bottom:4px;color:#b6b7bc;background:#b6b7bc;font-size:12px\">" + WebUtility.HtmlEncode(loginHint) + "</div>"
+                    : "")
+                + "</body></html>";
         }
 
         private static string ResolvePath(string path)
