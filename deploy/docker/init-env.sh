@@ -18,6 +18,8 @@ DDTANK_ADMIN_PASSWORD=$(pw)
 DDTANK_RESOURCE_UPSTREAM=http://gunny.vcdn.vn/
 # Optional:
 # DDTANK_RUFFLE_URL=https://unpkg.com/@ruffle-rs/ruffle@0.8.0/ruffle.js
+# DDTANK_SOCKET_HOST=1.2.3.4    # game server address for FlashBrowser players (default: host of DDTANK_PUBLIC_URL)
+# DDTANK_GAME_BIND=127.0.0.1    # close port 16202 (FlashBrowser then cannot connect; browsers with Ruffle still can)
 # DDTANK_ADMIN_BIND=0.0.0.0     # expose the admin site to the internet (plain HTTP: prefer the SSH tunnel)
 # DDTANK_DB_BIND=0.0.0.0        # expose MariaDB (16207) to the internet
 # DDTANK_TZ=Asia/Ho_Chi_Minh

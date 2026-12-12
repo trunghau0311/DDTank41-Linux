@@ -1,0 +1,277 @@
+# Hướng dẫn cài server Gunny 4.1 trên Raspberry Pi
+
+Dành cho: Raspberry Pi 4 Model B (4 GB RAM), thẻ SD 256 GB, Raspberry Pi OS Lite 64-bit (bản mới nhất).
+
+Toàn bộ lệnh chạy **trên Pi qua SSH**, trừ những chỗ ghi "trên máy Windows".
+
+---
+
+## 0. Chuẩn bị
+
+- Ghi hệ điều hành bằng **Raspberry Pi Imager**: https://www.raspberrypi.com/software/
+  - Chọn **Raspberry Pi OS Lite (64-bit)** ở mục chính (không chọn mục Legacy, không chọn bản 32-bit).
+  - Bấm biểu tượng bánh răng / "Edit settings": bật **SSH**, đặt **user + mật khẩu**, WiFi nếu cần.
+- Nguồn chính hãng **5V 3A USB-C**, có tản nhiệt hoặc quạt.
+- Thẻ SD nên loại **A2 / High Endurance**.
+- Vào router đặt **IP cố định (DHCP reservation)** cho Pi.
+
+Kết nối từ máy Windows (mở CMD hoặc PowerShell):
+
+```cmd
+ssh tenuser@IP-CUA-PI
+```
+
+> Trong cả file này: thay `tenuser` bằng user đã đặt trong Imager, `IP-CUA-PI` bằng IP của Pi
+> (xem trong router, hoặc gõ `hostname -I` trên Pi).
+
+---
+
+## 1. Cập nhật hệ thống
+
+```bash
+sudo apt update && sudo apt full-upgrade -y
+sudo apt install -y git curl python3
+sudo timedatectl set-timezone Asia/Ho_Chi_Minh
+```
+
+## 2. Tạo swap 2 GB (tránh hết RAM lúc build)
+
+```bash
+sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+free -h      # dòng Swap phải có ~2.0G
+```
+
+## 3. Cài Docker
+
+```bash
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker $USER
+sudo reboot
+```
+
+Đợi khoảng 1 phút, SSH vào lại rồi kiểm tra:
+
+```bash
+docker run --rm hello-world     # thấy "Hello from Docker!" là được
+```
+
+## 4. Tải code và tạo cấu hình
+
+```bash
+cd ~
+git clone https://github.com/leduythuccs/DDTank41-Linux.git
+cd DDTank41-Linux/deploy/docker
+./init-env.sh http://$(hostname -I | awk '{print $1}'):16200
+cat .env
+```
+
+**Ghi lại `DDTANK_ADMIN_PASSWORD`**: đây là mật khẩu trang admin.
+
+## 5. Build và chạy server
+
+Lần đầu mất khoảng **30–40 phút** trên Pi 4.
+
+```bash
+docker compose up -d --build
+docker compose logs -f game
+```
+
+Khi thấy dòng **`All services are running`** là xong. Bấm `Ctrl+C` để thoát xem log (server vẫn chạy).
+Pi khởi động lại thì server tự chạy lại.
+
+## 6. Vào chơi
+
+Trên máy cùng mạng LAN, mở trình duyệt:
+
+```
+http://IP-CUA-PI:16200/index.htm
+```
+
+Bấm **Đăng ký nhanh** để tạo tài khoản, rồi đăng nhập.
+
+## 7. Trang admin
+
+Trang admin chỉ mở trong nội bộ Pi, vào bằng SSH tunnel. **Trên máy Windows**, mở một cửa sổ CMD mới:
+
+```cmd
+ssh -L 16201:127.0.0.1:16201 tenuser@IP-CUA-PI
+```
+
+Để nguyên cửa sổ đó, mở trình duyệt: `http://127.0.0.1:16201`, đăng nhập bằng `DDTANK_ADMIN_PASSWORD`.
+
+---
+
+## 8. Đổi link CDN (nơi tải hình ảnh và âm thanh)
+
+Server lấy hình ảnh và âm thanh theo thứ tự:
+
+1. `deploy/docker/data/resource/`: bộ tài nguyên riêng của anh (nếu có)
+2. `deploy/docker/data/resource-cache/`: file đã tải về trước đó
+3. Link CDN `DDTANK_RESOURCE_UPSTREAM` (mặc định `http://gunny.vcdn.vn/`), tải xong thì lưu vào mục 2
+
+Trình duyệt người chơi luôn lấy file qua server Pi (`http://IP-CUA-PI:16200/resource/...`), không gọi CDN trực tiếp.
+Vì vậy muốn đổi CDN **chỉ cần sửa 1 dòng**:
+
+```bash
+cd ~/DDTank41-Linux/deploy/docker
+nano .env
+```
+
+Sửa dòng:
+
+```
+DDTANK_RESOURCE_UPSTREAM=http://link-cdn-moi.com/
+```
+
+(Lưu file trong nano: `Ctrl+O`, `Enter`, `Ctrl+X`.) Rồi áp dụng:
+
+```bash
+docker compose up -d
+```
+
+Ghi chú:
+- Link CDN mới phải có **cùng cấu trúc thư mục** với CDN VNG (vd `image/map/1/icon.png`, `sound/1001.flv`).
+- Để **tắt hẳn** việc tải từ CDN (chỉ dùng file đã có trên Pi): để trống `DDTANK_RESOURCE_UPSTREAM=`.
+- File đã nằm trong `resource-cache/` vẫn được dùng, không tải lại.
+- Có bộ tài nguyên đầy đủ riêng thì chép vào `deploy/docker/data/resource/` (ưu tiên cao nhất).
+
+---
+
+## 9. Tải trước toàn bộ hình ảnh, âm thanh về Pi
+
+Mặc định game chỉ tải file khi có người cần. Script `download-resources.py` tải trước khoảng 1 GB để:
+- người chơi không bị chậm lúc file chưa có;
+- vẫn chơi được nếu sau này CDN VNG đóng.
+
+Script đọc danh sách file từ dữ liệu game có sẵn trong code, tải thẳng từ CDN, **không cần server đang chạy**.
+
+### 9.1. Chép script từ máy Windows lên Pi
+
+**Trên máy Windows** (CMD hoặc PowerShell):
+
+```cmd
+scp "D:\Gunny4.1 linux\DDTank41-Linux\deploy\download-resources.py" tenuser@IP-CUA-PI:~/DDTank41-Linux/deploy/
+```
+
+### 9.2. Chạy trên Pi
+
+Thử trước (chỉ đếm, không tải):
+
+```bash
+cd ~/DDTank41-Linux
+python3 deploy/download-resources.py --dry-run
+```
+
+Tải thật, chạy nền (tắt SSH vẫn tiếp tục tải):
+
+```bash
+cd ~/DDTank41-Linux
+sudo -v
+sudo nohup python3 deploy/download-resources.py --jobs 4 --delay 0.1 > ~/download.log 2>&1 &
+```
+
+> Cần `sudo` vì thư mục `resource-cache` thuộc về user của Docker. Mỗi lần server khởi động lại
+> sẽ tự chỉnh lại quyền, nên không ảnh hưởng gì.
+
+Xem tiến độ:
+
+```bash
+tail -f ~/download.log      # Ctrl+C để thoát xem, script vẫn chạy
+```
+
+Kiểm tra dung lượng đã tải:
+
+```bash
+sudo du -sh ~/DDTank41-Linux/deploy/docker/data/resource-cache
+```
+
+Dừng giữa chừng:
+
+```bash
+sudo pkill -f download-resources.py
+```
+
+Chạy lại lệnh tải thì nó **tải tiếp phần còn thiếu**, bỏ qua file đã có và file CDN không có
+(ghi trong `resource-cache/.prefetch-missing.txt`; thêm `--retry-missing` để thử lại các file đó).
+
+Tải từ CDN khác thì thêm `--cdn`:
+
+```bash
+sudo nohup python3 deploy/download-resources.py --cdn http://link-cdn-moi.com/ > ~/download.log 2>&1 &
+```
+
+Lưu ý: không nên tăng `--jobs` quá cao, dễ bị CDN chặn. Trên Pi 4 với `--jobs 4`, toàn bộ mất vài giờ.
+
+---
+
+## 10. Backup database mỗi ngày (4 giờ sáng)
+
+```bash
+mkdir -p ~/backup
+cat > ~/backup/backup.sh <<'EOF'
+#!/bin/bash
+cd ~/DDTank41-Linux/deploy/docker
+docker compose exec -T mariadb sh -c 'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb-dump -uroot -P16207 --routines --databases Project_Player34 Project_Game34 Db_Membership' | gzip > ~/backup/ddtank-$(date +%F).sql.gz
+find ~/backup -name 'ddtank-*.sql.gz' -mtime +7 -delete
+EOF
+chmod +x ~/backup/backup.sh
+(crontab -l 2>/dev/null; echo "0 4 * * * $HOME/backup/backup.sh") | crontab -
+```
+
+Giữ 7 bản gần nhất. Thỉnh thoảng chép `~/backup` ra máy khác (phòng thẻ SD hỏng), **trên máy Windows**:
+
+```cmd
+scp -r tenuser@IP-CUA-PI:~/backup D:\backup-gunny
+```
+
+## 11. Cho bạn bè ngoài mạng LAN vào chơi (NAT ra Internet)
+
+Có 2 kiểu vào game, cần mở cổng khác nhau:
+
+| Người chơi dùng | Cổng cần mở |
+|---|---|
+| Chrome / Edge / Firefox bản mới (game chạy bằng Ruffle) | 16200 |
+| **FlashBrowser** hoặc Flash Player Projector (Flash thật) | 16200 **và 16202** |
+
+1. Vào router, **port forward (NAT)** 2 cổng TCP về IP của Pi (vd `192.168.70.8`):
+   - `16200` → `192.168.70.8:16200`
+   - `16202` → `192.168.70.8:16202`
+2. Đổi địa chỉ công khai thành **IP WAN** (xem tại https://whatismyip.com) hoặc **tên miền**:
+
+```bash
+cd ~/DDTank41-Linux/deploy/docker
+nano .env           # sửa: DDTANK_PUBLIC_URL=http://IP-WAN:16200
+docker compose up -d
+```
+
+Server tự lấy phần host trong `DDTANK_PUBLIC_URL` (vd `IP-WAN`) làm địa chỉ game server cho FlashBrowser,
+không cần sửa database.
+
+Lưu ý:
+- **IP WAN nhà mạng thường thay đổi.** Nên dùng tên miền DDNS miễn phí (No-IP, DuckDNS, hoặc DDNS có sẵn
+  trong router) rồi đặt `DDTANK_PUBLIC_URL=http://ten-mien-cua-anh:16200`.
+- Sau khi đổi sang IP WAN, **người trong mạng LAN cũng vào bằng địa chỉ WAN**. Router phải hỗ trợ
+  *NAT loopback / hairpin NAT* (đa số router có). Nếu router không hỗ trợ, người trong LAN sẽ không vào được.
+- Một số nhà mạng dùng CGNAT (IP WAN trong router khác IP ở whatismyip.com): khi đó port forward không
+  có tác dụng, phải gọi tổng đài xin IP public (IP tĩnh/IP động riêng).
+- Muốn đóng cổng 16202 (chỉ cho chơi bằng trình duyệt): thêm `DDTANK_GAME_BIND=127.0.0.1` vào `.env`.
+- **Đổi mật khẩu Pi** (`passwd`) trước khi mở ra Internet.
+
+---
+
+## Lệnh hay dùng
+
+```bash
+cd ~/DDTank41-Linux/deploy/docker
+docker compose ps               # trạng thái
+docker compose logs -f game     # xem log
+docker compose restart          # khởi động lại server
+docker compose down             # tắt server
+docker compose up -d            # bật lại / áp dụng thay đổi trong .env
+free -h                         # RAM còn trống
+vcgencmd measure_temp           # nhiệt độ Pi (nên dưới 70°C)
+```

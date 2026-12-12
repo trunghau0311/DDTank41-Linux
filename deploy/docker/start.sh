@@ -11,6 +11,7 @@
 # Ports inside the container (all 162xx): 16200 Tank.Web, 16201 GameAdmin.Web, 16202 game server,
 # 16203 center, 16204 fighting, 16205/16206 center WCF (net.tcp/http).
 #   DDTANK_RUFFLE_URL, DDTANK_RESOURCE_UPSTREAM
+#   DDTANK_SOCKET_HOST             game server host players connect to (default: host of DDTANK_PUBLIC_URL)
 set -euo pipefail
 
 if [ "$(id -u)" = 0 ]; then
@@ -21,6 +22,9 @@ fi
 : "${DDTANK_PUBLIC_URL:?set DDTANK_PUBLIC_URL, e.g. http://<server ip>:16200}"
 : "${DDTANK_DB_PASSWORD:?set DDTANK_DB_PASSWORD}"
 PUBLIC="${DDTANK_PUBLIC_URL%/}"
+# Host the game socket is opened to: by a real Flash Player directly (port 16202), by Ruffle through the
+# WebSocket proxy. Defaults to the host of DDTANK_PUBLIC_URL.
+SOCKET_HOST="${DDTANK_SOCKET_HOST:-$(printf '%s' "$PUBLIC" | sed -E 's#^[A-Za-z]+://##; s#[:/].*$##')}"
 HOST="${DDTANK_DB_HOST:-mariadb}"
 DBPORT="${DDTANK_DB_PORT:-16207}"
 WEB=16200; ADMIN=16201; GAME=16202; CENTER=16203; FIGHT=16204; CENTER_TCP=16205; CENTER_HTTP=16206
@@ -53,6 +57,7 @@ settings() {
     Tank.Web)
       add Web.Urls "http://0.0.0.0:$WEB"
       add Web.SocketPorts $GAME
+      add Web.SocketHost "$SOCKET_HOST"
       add CenterServiceAddress "$CENTER_ADDRESS"
       add Web.PublicBaseUrl "$PUBLIC"
       add Web.RequestRoot "$SITE/Tank.Request"

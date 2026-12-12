@@ -7,6 +7,7 @@ using System.Web.Services;
 using System.Web.Services.Protocols;
 using System.Xml.Linq;
 using System.Collections.Generic;
+using System.Configuration;
 using log4net;
 using System.Reflection;
 using Bussiness.CenterService;
@@ -31,6 +32,11 @@ namespace Tank.Request
 
             XElement result = new XElement("Result");
 
+            // The address players' Flash connects the game socket to. Server_List.IP is 127.0.0.1 behind the
+            // WebSocket proxy, which only Ruffle uses; a real Flash Player (FlashBrowser, projector) opens a raw TCP
+            // socket to this address, so it must be the server's public host (Web.SocketHost, set by start.sh).
+            string socketHost = ConfigurationManager.AppSettings["Web.SocketHost"];
+
             try
             {
                 using (CenterServiceClient temp = new CenterServiceClient())
@@ -44,7 +50,7 @@ namespace Tank.Request
                             continue;
                         //s.Online += 5;
                         total += s.Online;
-                        result.Add(Road.Flash.FlashUtils.CreateServerInfo(s.Id, s.Name, s.Ip, s.Port - 69, s.State, s.MustLevel, s.LowestLevel,s.Online));
+                        result.Add(Road.Flash.FlashUtils.CreateServerInfo(s.Id, s.Name, string.IsNullOrWhiteSpace(socketHost) ? s.Ip : socketHost.Trim(), s.Port - 69, s.State, s.MustLevel, s.LowestLevel,s.Online));
                     }
                 }
 

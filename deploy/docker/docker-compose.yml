@@ -2,9 +2,9 @@
 #   cd deploy/docker
 #   ./init-env.sh http://<server ip>:16200       # once: writes .env with random passwords
 #   docker compose up -d --build                 # first start: builds the image and loads the databases
-# Ports (162xx): 16200 website + game, 16201 admin site, 16207 MariaDB; 16202-16206 stay inside the game container.
-# Players open http://<server ip>:16200/index.htm. Only 16200 must be reachable from the internet: the game socket
-# goes through Tank.Web (WebSocket proxy). The admin site and MariaDB listen on 127.0.0.1 of the host; reach them
+# Ports (162xx): 16200 website + game, 16201 admin site, 16202 game server, 16207 MariaDB; 16203-16206 stay inside
+# the game container. Players open http://<server ip>:16200/index.htm. In a normal browser (Ruffle) the game socket
+# goes through Tank.Web (WebSocket proxy), so 16200 is enough; a real Flash Player (FlashBrowser) also needs 16202. The admin site and MariaDB listen on 127.0.0.1 of the host; reach them
 # with an SSH tunnel (ssh -L 16201:127.0.0.1:16201 <server>), or set DDTANK_ADMIN_BIND=0.0.0.0 in .env.
 name: ddtank
 services:
@@ -48,9 +48,13 @@ services:
       DDTANK_ADMIN_PASSWORD: "${DDTANK_ADMIN_PASSWORD:-}"
       DDTANK_RUFFLE_URL: "${DDTANK_RUFFLE_URL:-https://unpkg.com/@ruffle-rs/ruffle@0.8.0/ruffle.js}"
       DDTANK_RESOURCE_UPSTREAM: "${DDTANK_RESOURCE_UPSTREAM:-}"
+      DDTANK_SOCKET_HOST: "${DDTANK_SOCKET_HOST:-}"
       TZ: "${DDTANK_TZ:-Asia/Ho_Chi_Minh}"
     ports:
       - "16200:16200"
+      # Game server, for a real Flash Player (FlashBrowser, projector), which opens a raw TCP socket.
+      # Ruffle in a normal browser goes through 16200 instead. Set DDTANK_GAME_BIND=127.0.0.1 to close it.
+      - "${DDTANK_GAME_BIND:-0.0.0.0}:16202:16202"
       - "${DDTANK_ADMIN_BIND:-127.0.0.1}:16201:16201"
     volumes:
       # Game art fetched from DDTANK_RESOURCE_UPSTREAM; copy an existing resource-cache/ in here to skip that.
