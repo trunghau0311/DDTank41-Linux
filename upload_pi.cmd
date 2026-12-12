@@ -1,10 +1,11 @@
 @echo off
 chcp 65001 >nul
-rem Upload cac file da sua tren may nay len Raspberry Pi, roi build lai server va xem tien do.
-rem Can: Git for Windows (Git Bash) va PuTTY (plink, pscp).
-rem Doi IP / user Pi: sua 2 dong duoi.
+rem Build tren PC, upload len Raspberry Pi, roi khoi dong lai server va xem tien do.
+rem Can: Git for Windows (Git Bash), .NET SDK va PuTTY (plink, pscp).
+rem Doi IP / user / mat khau SSH cua Pi: sua 3 dong duoi (de trong PI_PASS thi se hoi mat khau).
 set PI_HOST=192.168.70.230
 set PI_USER=pi
+set PI_PASS=123456
 
 cd /d "%~dp0"
 set "BASH=C:\Program Files\Git\bin\bash.exe"

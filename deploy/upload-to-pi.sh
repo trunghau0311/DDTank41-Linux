@@ -101,8 +101,12 @@ if [ -n "${DRY_RUN:-}" ]; then
   exit 0
 fi
 
-read -r -s -p "Mat khau SSH cua ${PI_USER}@${PI_HOST}: " PW; echo
+if [ -n "${PI_PASS:-}" ]; then
+  PW="$PI_PASS"
+else
+  read -r -s -p "Mat khau SSH cua ${PI_USER}@${PI_HOST}: " PW; echo
+fi
 echo "=== Dang upload ( $(du -h "$STAGE/upload.tar" | cut -f1) )... ==="
 "$PSCP" -pw "$PW" "$STAGE/upload.tar" "${PI_USER}@${PI_HOST}:/tmp/ddtank-upload.tar"
 "$PSCP" -pw "$PW" -q "$STAGE/build-on-pi.sh" "${PI_USER}@${PI_HOST}:/tmp/ddtank-build.sh"
-"$PLINK" -t -pw "$PW" "${PI_USER}@${PI_HOST}" "sed -i 's/\r\$//' /tmp/ddtank-build.sh; bash /tmp/ddtank-build.sh; rc=\$?; rm -f /tmp/ddtank-build.sh; exit \$rc"
+"$PLINK" -t -no-antispoof -pw "$PW" "${PI_USER}@${PI_HOST}" "sed -i 's/\r\$//' /tmp/ddtank-build.sh; bash /tmp/ddtank-build.sh; rc=\$?; rm -f /tmp/ddtank-build.sh; exit \$rc"
