@@ -1,5 +1,6 @@
 <?php
-// Webshop for players: log in with the game account, search items by name, get them free by mail, giftcodes.
+// Player tab of the webshop: log in with the game account, browse items by category or name and get them
+// free in the in-game mail (api.php?action=claim), redeem giftcodes.
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
 start_session();
@@ -30,27 +31,6 @@ try {
             session_destroy();
             header('Location: ./');
             exit;
-        } elseif ($user !== null && $action === 'send') {
-            $item = get_item((int) ($_POST['tid'] ?? 0));
-            $limit = cfg()['daily_limit'];
-            if ($item === null) {
-                $msg = 'Không tìm thấy vật phẩm.';
-            } elseif (find_character($user) === null) {
-                $msg = 'Tài khoản chưa tạo nhân vật trong game.';
-            } elseif ($limit > 0 && sends_today($user) >= $limit) {
-                $msg = "Hôm nay bạn đã nhận đủ $limit lần. Quay lại vào ngày mai.";
-            } else {
-                $count = clamp_count($item, (int) ($_POST['count'] ?? 1));
-                $str = max(0, min(cfg()['max_strengthen'], (int) ($_POST['str'] ?? 0)));
-                [$ok, $text] = send_items($user, [[(int) $item['TemplateID'], $count, $str]],
-                    'Quà từ Webshop', 'Bạn nhận được ' . $item['Name'] . ' từ Webshop.');
-                if ($ok) {
-                    log_send($user, 'shop', $item['TemplateID'] . ':' . $count . ':' . $str . ' ' . $item['Name']);
-                    $msg = 'Đã gửi ' . $item['Name'] . " x$count" . ($str > 0 ? " (+$str)" : '') . ' vào thư trong game.';
-                } else {
-                    $msg = 'Gửi thất bại: ' . $text;
-                }
-            }
         } elseif ($user !== null && $action === 'giftcode') {
             [$ok, $msg] = redeem_giftcode($user, strtoupper(trim((string) ($_POST['code'] ?? ''))));
         }
@@ -112,21 +92,21 @@ function redeem_giftcode(string $user, string $code): array
     }
 }
 
-page_head('Webshop Gunny');
+page_head('Webshop Gunny', 'user');
 
 if ($user === null) {
     ?>
-    <h1>Webshop Gunny</h1>
     <div class="box login">
         <h2>Đăng nhập bằng tài khoản game</h2>
         <?php if ($msg) echo '<p class="msg err">' . h($msg) . '</p>'; ?>
         <form method="post">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="login">
-            <label>Tài khoản <input name="username" required autofocus></label>
-            <label>Mật khẩu <input name="password" type="password" required></label>
+            <label>Tài khoản <input name="username" required autofocus autocomplete="username"></label>
+            <label>Mật khẩu <input name="password" type="password" required autocomplete="current-password"></label>
             <button>Đăng nhập</button>
         </form>
+        <p class="hint">GM đăng nhập ở tab <a href="admin.php">GM</a>.</p>
     </div>
     <?php
     page_foot();
@@ -135,24 +115,17 @@ if ($user === null) {
 
 $char = null;
 $cats = [];
-$rows = [];
-$total = 0;
-$q = trim((string) ($_GET['q'] ?? ''));
-$cat = (int) ($_GET['cat'] ?? 0);
-$page = max(1, (int) ($_GET['page'] ?? 1));
 try {
     $char = find_character($user);
     $cats = categories();
-    [$rows, $total] = search_items($q, $cat, $page);
 } catch (Throwable $e) {
     error_log('webshop: ' . $e);
     $msg = 'Lỗi máy chủ, thử lại sau.';
 }
 $limit = cfg()['daily_limit'];
-$maxStr = cfg()['max_strengthen'];
 ?>
 <div class="top">
-    <h1>Webshop Gunny</h1>
+    <h1>Webshop</h1>
     <div>
         Tài khoản <b><?= h($user) ?></b>
         <?php if ($char): ?> · Nhân vật <b><?= h($char['NickName']) ?></b> (cấp <?= (int) $char['Grade'] ?>)
@@ -172,43 +145,33 @@ $maxStr = cfg()['max_strengthen'];
 </div>
 
 <div class="box">
-    <form method="get" class="row">
-        <label>Tìm tên vật phẩm <input name="q" value="<?= h($q) ?>" placeholder="vd. Cánh, Đá cường hóa, 11025"></label>
-        <label>Loại
-            <select name="cat">
-                <option value="0">Tất cả</option>
-                <?php foreach ($cats as $c): ?>
-                    <option value="<?= (int) $c['ID'] ?>"<?= $cat === (int) $c['ID'] ? ' selected' : '' ?>><?= h($c['Name']) ?></option>
-                <?php endforeach; ?>
-            </select>
-        </label>
-        <button>Tìm</button>
-    </form>
-    <p class="hint">Vật phẩm miễn phí, gửi vào <b>thư trong game</b> (vĩnh viễn).
-        <?= $limit > 0 ? "Mỗi ngày nhận tối đa $limit lần." : '' ?> Tìm thấy <?= $total ?> vật phẩm.</p>
-    <?= pager($page, $total, ['q' => $q, 'cat' => $cat]) ?>
-    <div class="grid">
-        <?php foreach ($rows as $it): $icon = icon_url($it); $max = max(1, (int) $it['MaxCount']); ?>
-            <div class="item">
-                <div class="icon"><?php if ($icon): ?><img src="<?= h($icon) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?></div>
-                <div class="name"><?= h($it['Name']) ?></div>
-                <div class="tid">ID <?= (int) $it['TemplateID'] ?></div>
-                <form method="post">
-                    <?= csrf_field() ?>
-                    <input type="hidden" name="action" value="send">
-                    <input type="hidden" name="tid" value="<?= (int) $it['TemplateID'] ?>">
-                    <?php if ($max > 1): ?>
-                        <label>SL <input type="number" name="count" value="1" min="1" max="<?= $max ?>"></label>
-                    <?php endif; ?>
-                    <?php if (in_array((int) $it['CategoryID'], [1, 2, 3, 4, 5, 6, 7, 8, 9, 13, 14, 15, 17, 27, 31], true) && $maxStr > 0): ?>
-                        <label>+ <input type="number" name="str" value="0" min="0" max="<?= $maxStr ?>"></label>
-                    <?php endif; ?>
-                    <button>Nhận</button>
-                </form>
-            </div>
-        <?php endforeach; ?>
-    </div>
-    <?= pager($page, $total, ['q' => $q, 'cat' => $cat]) ?>
+    <h2>Vật phẩm</h2>
+    <p class="hint">Miễn phí, gửi vào <b>thư trong game</b> của nhân vật bạn (vĩnh viễn).
+        <?= $limit > 0 ? "Mỗi ngày nhận tối đa $limit lần." : '' ?></p>
+    <p class="msg" id="shopMsg" hidden></p>
+    <div id="shop"></div>
 </div>
 <?php
-page_foot();
+page_foot('
+var shopMsg = document.getElementById("shopMsg");
+itemBrowser(document.getElementById("shop"), {
+    cats: ' . json_encode($cats, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ',
+    card: function (it) {
+        var count = it.max > 1 ? el("input", { type: "number", value: 1, min: 1, max: it.max, title: "Số lượng (tối đa " + it.max + ")" }) : null;
+        var str = it.equip && APP.maxStr > 0 ? el("input", { type: "number", value: 0, min: 0, max: APP.maxStr, title: "Cường hóa" }) : null;
+        var btn = el("button", { type: "button", text: "Nhận" });
+        btn.onclick = function () {
+            btn.disabled = true;
+            api("claim", { id: it.id, count: count ? +count.value : 1, str: str ? +str.value : 0 }, true).then(function (r) {
+                btn.disabled = false;
+                say(shopMsg, r.ok || r.error, !!r.ok);
+                if (r.ok) { btn.textContent = "Đã nhận ✓"; setTimeout(function () { btn.textContent = "Nhận"; }, 2000); }
+            });
+        };
+        return el("div", { class: "ctl" }, [
+            count ? el("label", {}, ["SL ", count]) : null,
+            str ? el("label", {}, ["+", str]) : null,
+            btn]);
+    }
+});
+');

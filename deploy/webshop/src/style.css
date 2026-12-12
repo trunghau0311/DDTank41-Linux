@@ -7,7 +7,7 @@ h2 { margin: 0 0 10px; font-size: 17px; color: #ffcc4d; }
 .box { background: #283149; border-radius: 8px; padding: 14px; margin-bottom: 14px; }
 .login { max-width: 360px; margin: 40px auto; }
 label { display: block; margin: 6px 0; }
-.row label, .item label { display: inline-block; margin: 0 8px 0 0; }
+.row label, .item label { display: inline-block; margin: 0 8px 6px 0; }
 input, select, textarea, button { font: inherit; padding: 6px 8px; border-radius: 5px; border: 1px solid #4a5679; background: #1d2433; color: #fff; }
 textarea { width: 100%; }
 .login input { width: 100%; }
@@ -33,3 +33,35 @@ form.inline { display: inline; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 6px; border-bottom: 1px solid #3a4562; }
 code { background: #1d2433; padding: 1px 4px; border-radius: 3px; }
+/* tabs: Người chơi / GM, and the GM sections */
+.tabs { display: flex; gap: 4px; align-items: center; background: #141a26; padding: 0 16px; position: sticky; top: 0; z-index: 10; }
+.tabs .brand { color: #ffcc4d; font-weight: bold; font-size: 18px; margin-right: 16px; }
+.tabs a, .subtabs a { color: #aab3c8; text-decoration: none; padding: 12px 16px; border-bottom: 3px solid transparent; }
+.tabs a.active, .subtabs a.active { color: #ffcc4d; border-bottom-color: #ffcc4d; }
+.tabs a:hover, .subtabs a:hover { color: #fff; }
+.subtabs { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 14px; border-bottom: 1px solid #3a4562; }
+.subtabs a { padding: 8px 14px; }
+a { color: #8ab4ff; }
+h3 { font-size: 15px; color: #ffcc4d; margin: 14px 0 6px; }
+input.wide { width: 100%; }
+.msg[hidden] { display: none; }
+#shopMsg, #mMsg, #gcMsg { position: sticky; top: 50px; z-index: 5; }
+/* item browser */
+.browser input[type=search] { width: 100%; margin-bottom: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; background: #1d2433; border-color: #4a5679; color: #e8e8e8; font-weight: normal; padding: 3px 10px 3px 4px; }
+.chip img { width: 26px; height: 26px; object-fit: contain; }
+.chip.active, .chip:hover { background: #e8a317; border-color: #e8a317; color: #1d2433; }
+.grid.pick .item { cursor: pointer; border: 1px solid transparent; }
+.grid.pick .item:hover { border-color: #ffcc4d; background: #2f3a57; }
+.item .ctl label { margin: 2px 4px; }
+.icon.small { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
+.icon.small img { max-width: 42px; max-height: 42px; }
+.pager button.link { font-size: 14px; }
+/* GM */
+table.options td.check { width: 30px; }
+table.options label { display: inline; margin: 0; }
+.key { display: block; color: #8890a6; font-size: 11px; }
+table.mailItems { margin-bottom: 10px; }
+table.mailItems input.n { width: 62px; padding: 3px 4px; }
+.notice { border: 1px solid #3a4562; border-radius: 6px; padding: 10px; margin-bottom: 10px; }

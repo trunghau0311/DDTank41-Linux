@@ -6,6 +6,8 @@ date_default_timezone_set(getenv('TZ') ?: 'Asia/Ho_Chi_Minh');
 
 const APP_NAME = 'DanDanTang';           // Db_Membership application of the game accounts (Tank.Web SiteTitle)
 const PER_PAGE = 30;
+/** Item categories that can be strengthened (equipment, weapons, jewellery, wings, offhand). */
+const EQUIP_CATS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 13, 14, 15, 17, 27, 31];
 
 function env(string $key, string $default = ''): string
 {
@@ -156,11 +158,22 @@ function icon_url(array $item): string
     return cfg()['resource'] . strtolower(str_replace(['{p}', '{s}'], [$pic, $sex], $paths[$cat]));
 }
 
+/** Item categories that have items, each with the icon of one of its items: [{id, name, icon}]. */
 function categories(): array
 {
-    return db()->query("SELECT c.ID, c.Name FROM Project_Game34.Shop_Goods_Categorys c
+    $rows = db()->query("SELECT c.ID, c.Name,
+            (SELECT g.TemplateID FROM Project_Game34.Shop_Goods g
+             WHERE g.CategoryID = c.ID AND g.Pic IS NOT NULL AND g.Pic NOT IN ('', 'default')
+             ORDER BY g.TemplateID LIMIT 1) AS Sample
+        FROM Project_Game34.Shop_Goods_Categorys c
         WHERE EXISTS (SELECT 1 FROM Project_Game34.Shop_Goods g WHERE g.CategoryID = c.ID)
         ORDER BY c.ID")->fetchAll();
+    $out = [];
+    foreach ($rows as $r) {
+        $sample = $r['Sample'] !== null ? get_item((int) $r['Sample']) : null;
+        $out[] = ['id' => (int) $r['ID'], 'name' => (string) $r['Name'], 'icon' => $sample ? icon_url($sample) : ''];
+    }
+    return $out;
 }
 
 /** Item search by name (and category), one page. Returns [rows, total]. */
@@ -202,6 +215,19 @@ function get_item(int $id): ?array
     return $row ?: null;
 }
 
+/** An item row as the search API sends it to the pages. */
+function item_json(array $it): array
+{
+    return [
+        'id' => (int) $it['TemplateID'],
+        'name' => (string) $it['Name'],
+        'cat' => (int) $it['CategoryID'],
+        'max' => max(1, (int) $it['MaxCount']),
+        'icon' => icon_url($it),
+        'equip' => in_array((int) $it['CategoryID'], EQUIP_CATS, true),
+    ];
+}
+
 /** Count clamped to what one stack of the item can hold. */
 function clamp_count(array $item, int $count): int
 {
@@ -233,18 +259,29 @@ function send_items(string $userName, array $items, string $title, string $conte
     return [mb_stripos($text, 'thành công') !== false, $text];
 }
 
-/** Calls a GameAdmin.Web page method, logging in with the admin password (cookie kept in /tmp). */
-function admin_call(string $method, array $args, bool $retry = true): ?string
+/** Calls a GameAdmin.Web page method; the answer's "d" as a string (null when the call failed). */
+function admin_call(string $method, array $args): ?string
+{
+    [$ok, $d] = admin_rpc($method, $args);
+    return $ok && !is_array($d) ? (string) $d : null;
+}
+
+/**
+ * Calls a GameAdmin.Web page method (POST /Admin/mainRequest.ashx/{method}, JSON body, answer {"d": ...}),
+ * logging in with the admin password (cookie kept in /tmp). Returns [ok, d].
+ */
+function admin_rpc(string $method, array $args = [], bool $retry = true): array
 {
     $c = cfg();
     $jar = sys_get_temp_dir() . '/webshop-admin-cookie';
     if (!is_file($jar) && !admin_login($jar)) {
-        return null;
+        return [false, null];
     }
-    $ch = curl_init($c['admin_url'] . '/Admin/mainRequest.ashx/' . $method);
+    $ch = curl_init($c['admin_url'] . '/Admin/mainRequest.ashx/' . rawurlencode($method));
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
-        CURLOPT_POSTFIELDS => json_encode($args, JSON_UNESCAPED_UNICODE),
+        // (object): an empty argument list must be {} (the server parses a JSON object), not []
+        CURLOPT_POSTFIELDS => json_encode((object) $args, JSON_UNESCAPED_UNICODE),
         CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8'],
         CURLOPT_COOKIEFILE => $jar,
         CURLOPT_COOKIEJAR => $jar,
@@ -254,16 +291,16 @@ function admin_call(string $method, array $args, bool $retry = true): ?string
     $body = curl_exec($ch);
     $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     curl_close($ch);
-    if ($code === 401 && $retry) {
+    if (($code === 401 || $code === 302) && $retry) {
         @unlink($jar);
-        return admin_call($method, $args, false);
+        return admin_rpc($method, $args, false);
     }
     if ($body === false || $code !== 200) {
         error_log("webshop: $method answered HTTP $code: " . substr((string) $body, 0, 300));
-        return null;
+        return [false, null];
     }
     $json = json_decode($body, true);
-    return is_array($json) && isset($json['d']) ? (string) $json['d'] : null;
+    return is_array($json) && array_key_exists('d', $json) ? [true, $json['d']] : [false, null];
 }
 
 function admin_login(string $jar): bool
@@ -329,14 +366,25 @@ function item_names(array $items): string
     return implode(', ', $names);
 }
 
-function page_head(string $title): void
+/** $tab: "user" or "gm", the tab of the top bar shown as active. */
+function page_head(string $title, string $tab = 'user'): void
 {
+    $a = fn(string $t): string => $t === $tab ? ' class="active"' : '';
     echo '<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-        . '<title>' . h($title) . '</title><link rel="stylesheet" href="style.css"></head><body><div class="wrap">';
+        . '<title>' . h($title) . '</title><link rel="stylesheet" href="style.css?v=2"></head><body>'
+        . '<nav class="tabs"><span class="brand">Gunny</span>'
+        . '<a href="./"' . $a('user') . '>Người chơi</a><a href="admin.php"' . $a('gm') . '>GM</a></nav>'
+        . '<div class="wrap">';
 }
 
-function page_foot(): void
+/** $js: extra script (with the CSRF token and the item categories in window.APP). */
+function page_foot(string $js = ''): void
 {
+    if ($js !== '') {
+        $app = ['csrf' => $_SESSION['csrf'] ?? '', 'equipCats' => EQUIP_CATS, 'maxStr' => cfg()['max_strengthen']];
+        echo '<script>window.APP=' . json_encode($app, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ';</script>'
+            . '<script src="app.js?v=2"></script><script>' . $js . '</script>';
+    }
     echo '</div></body></html>';
 }
 
