@@ -8,6 +8,7 @@ start_session();
 $msg = '';
 $ok = false;
 $isAdmin = !empty($_SESSION['admin']);
+$created = false;
 
 try {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -31,6 +32,7 @@ try {
         } elseif ($isAdmin && $action === 'create') {
             [$ok, $msg] = create_giftcode();
             if ($ok) {
+                $created = true;
                 $_POST = [];  // created: empty form; on an error the form keeps what was typed
             }
         } elseif ($isAdmin && $action === 'delete') {
@@ -353,11 +355,27 @@ load();
 <?php
 page_foot('
 var gcItems = document.getElementById("gcItems"), gcMsg = document.getElementById("gcMsg");
+// Draft of the form kept in the browser: a reload, another tab or a failed create does not lose what was typed.
+var gcForm = document.getElementById("gcForm"), gcKey = "webshop-giftcode-draft";
+var gcFields = ["code", "items", "maxuses", "days"];
+function gcSave() {
+    var d = {}; gcFields.forEach(function (n) { d[n] = gcForm.elements[n].value; });
+    localStorage.setItem(gcKey, JSON.stringify(d));
+}
+if (' . ($created ? 'true' : 'false') . ') localStorage.removeItem(gcKey);
+else if (gcItems.value.trim() === "") {
+    try {
+        var d = JSON.parse(localStorage.getItem(gcKey) || "{}");
+        gcFields.forEach(function (n) { if (d[n] !== undefined && d[n] !== "") gcForm.elements[n].value = d[n]; });
+    } catch (e) { }
+}
+gcForm.addEventListener("input", gcSave);
 itemBrowser(document.getElementById("picker"), { cats: ' . $catsJson . ', onPick: function (it) {
     var lines = gcItems.value.split(/\r?\n/).filter(function (l) { return l.trim() !== ""; });
     if (lines.length >= 5) { say(gcMsg, "Giftcode chứa tối đa 5 vật phẩm.", false); return; }
     lines.push(it.id + " 1");
     gcItems.value = lines.join("\n");
+    gcSave();
     say(gcMsg, "Đã thêm " + it.name + " (ID " + it.id + ", tối đa " + it.max + "/xấp): sửa số lượng trong ô Vật phẩm.", true);
 } });
 ');
