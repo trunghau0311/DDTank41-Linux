@@ -81,16 +81,27 @@ tail -n +1 -f ~/rebuild.log | awk '{print; fflush()} /^BUILD_EXIT=/{exit}'
 if ! grep -q '^BUILD_EXIT=0' ~/rebuild.log; then
   echo; echo "!!! BUILD LOI - xem cac dong tren hoac: tail -50 ~/rebuild.log"; exit 1
 fi
-echo; echo "=== Dong goi xong ( \$(date '+%H:%M:%S') ). Dang khoi dong server... ==="
-timeout 900 docker compose logs -f --no-log-prefix --since "\$START" game \
-  | awk '{print; fflush()} /All services are running|FAILED|did not start/{exit}'
+echo; echo "=== Dong goi xong ( \$(date '+%H:%M:%S') ) ==="
+# The game container is only recreated when its image changed (e.g. only PHP files of the webshop were edited:
+# the webshop serves them from the folder, nothing to restart). Wait for the game only if it restarted.
+GAME_ID="\$(docker compose ps -q game)"
+STARTED="\$(docker inspect -f '{{.State.StartedAt}}' "\$GAME_ID" 2>/dev/null)"
+if [ -n "\$STARTED" ] && [ "\$(date -d "\$STARTED" +%s)" -ge "\$(date -d "\$START" +%s)" ]; then
+  echo "=== Server game khoi dong lai voi ban moi, dang cho... ==="
+  timeout 900 docker compose logs -f --no-log-prefix --since "\$START" game \
+    | awk '{print; fflush()} /All services are running|FAILED|did not start/{exit}'
+  if ! docker compose logs --since "\$START" game 2>/dev/null | grep -q 'All services are running'; then
+    echo; docker compose ps --format '{{.Name}}  {{.Status}}  {{.Ports}}'
+    echo; echo "!!! Server chua bao 'All services are running' - xem: docker compose logs --tail 50 game"; exit 1
+  fi
+else
+  echo "=== Code game khong doi: server game khong can khoi dong lai ==="
+fi
 echo
 docker compose ps --format '{{.Name}}  {{.Status}}  {{.Ports}}'
-if docker compose logs --since "\$START" game 2>/dev/null | grep -q 'All services are running'; then
-  echo; echo "=== XONG: server da chay ban moi ==="
-else
-  echo; echo "!!! Server chua bao 'All services are running' - xem: docker compose logs --tail 50 game"; exit 1
-fi
+code="\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:16210/ || true)"
+echo "Webshop (cong 16210): HTTP \$code \$( [ "\$code" = 200 ] && echo OK || echo '- xem: docker compose logs --tail 30 webshop')"
+echo; echo "=== XONG: server da chay ban moi ==="
 EOF
 
 if [ -n "${DRY_RUN:-}" ]; then

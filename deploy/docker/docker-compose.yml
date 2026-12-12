@@ -85,6 +85,10 @@ services:
       TZ: "${DDTANK_TZ:-Asia/Ho_Chi_Minh}"
     ports:
       - "${DDTANK_WEBSHOP_BIND:-0.0.0.0}:16210:80"
+    volumes:
+      # The PHP files are served from the repository: an upload (upload_pi.cmd) changes the site at once,
+      # without rebuilding the image (the image only adds Apache + pdo_mysql, built once and then cached).
+      - ../webshop/src:/var/www/html:ro
     depends_on:
       mariadb:
         condition: service_healthy
