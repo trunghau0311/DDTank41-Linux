@@ -1,2 +1,4 @@
 # The Flash client splits language.txt on "\r\n": keep its CRLF line endings byte for byte.
 Source?Flash/FlashSV1/ui/*/language.txt -text
+# Shell scripts run on Linux and in Git Bash: always LF.
+*.sh text eol=lf
