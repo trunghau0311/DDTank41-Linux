@@ -89,7 +89,9 @@ namespace Tank.Web
             // load (a cheap 304 when unchanged), or they keep running an old build from their cache.
             ServeStatic(app, "/flash", settings.FlashRoot, contentTypes, revalidate: true);
             ServeStatic(app, "/resource", settings.ResourceRoot, contentTypes, serveUnknownFileTypes: true);
-            if (!string.IsNullOrEmpty(settings.ResourceUpstream) && !string.IsNullOrEmpty(settings.ResourceCacheRoot))
+            // Files cached from the upstream (or copied in by hand) are served even with no upstream set, so the
+            // server keeps working offline once resource-cache/ is filled.
+            if (!string.IsNullOrEmpty(settings.ResourceCacheRoot))
             {
                 Directory.CreateDirectory(settings.ResourceCacheRoot);
                 ServeStatic(app, "/resource", settings.ResourceCacheRoot, contentTypes, serveUnknownFileTypes: true);

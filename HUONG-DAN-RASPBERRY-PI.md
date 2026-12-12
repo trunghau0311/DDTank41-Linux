@@ -135,8 +135,11 @@ docker compose up -d
 
 Ghi chú:
 - Link CDN mới phải có **cùng cấu trúc thư mục** với CDN VNG (vd `image/map/1/icon.png`, `sound/1001.flv`).
+- File đã nằm trong `resource-cache/` luôn được dùng trước, không tải lại từ CDN.
+- **Nên giữ** CDN VNG làm dự phòng: file nào còn thiếu trên Pi sẽ tự tải bổ sung.
 - Để **tắt hẳn** việc tải từ CDN (chỉ dùng file đã có trên Pi): để trống `DDTANK_RESOURCE_UPSTREAM=`.
-- File đã nằm trong `resource-cache/` vẫn được dùng, không tải lại.
+  File thiếu khi đó sẽ không hiện (hình trống / không có tiếng). Chỉ chạy được với bản code đã sửa
+  (bản gốc khi tắt CDN thì không đọc `resource-cache/`, mất hết hình).
 - Có bộ tài nguyên đầy đủ riêng thì chép vào `deploy/docker/data/resource/` (ưu tiên cao nhất).
 
 ---
