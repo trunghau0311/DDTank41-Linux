@@ -1,0 +1,12 @@
+# Build context of Dockerfile.prebuilt (replaces /.dockerignore for it): only the published servers and the
+# site content, no source code.
+*
+!deploy/docker/prebuilt
+!deploy/docker/start.sh
+!Source Flash/FlashSV1
+!Tank.Request
+!Tank.Flash
+!GameAdmin
+**/obj
+**/bin/*/net8.0
+**/appSettings.local.config

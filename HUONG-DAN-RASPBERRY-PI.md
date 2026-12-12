@@ -285,13 +285,21 @@ vcgencmd measure_temp           # nhiệt độ Pi (nên dưới 70°C)
 
 Sửa code trong thư mục `DDTank41-Linux` trên máy Windows, rồi **nhấp đúp `upload_pi.cmd`**:
 
-1. Liệt kê các file khác với code gốc trên GitHub và upload lên Pi (tự chuyển về dạng xuống dòng Linux).
-2. Hỏi mật khẩu SSH của Pi (gõ không hiện chữ).
-3. Build lại server trên Pi và hiện tiến độ build ngay trong cửa sổ.
-4. Đợi tới khi server báo `All services are running`.
+1. **Build server ngay trên PC** cho Pi (`dotnet publish -r linux-arm64`), khoảng 30 giây – 1 phút.
+2. Gom bản build + các file đã sửa (so với code gốc GitHub), nén lại (~60 MB).
+3. Hỏi mật khẩu SSH của Pi (gõ không hiện chữ), rồi upload lên Pi.
+4. Trên Pi chỉ **đóng gói image** (`deploy/docker/Dockerfile.prebuilt`, không biên dịch) và khởi động lại server,
+   hiện tiến độ ngay trong cửa sổ, đợi tới `All services are running`.
 
-Đóng cửa sổ giữa chừng thì build **vẫn chạy tiếp** trên Pi (xem lại bằng `tail -f ~/rebuild.log`).
+Đóng cửa sổ giữa chừng thì bước trên Pi **vẫn chạy tiếp** (xem lại bằng `tail -f ~/rebuild.log`).
 Server chạy nền: thoát ra hay khởi động lại Pi thì server vẫn chạy.
 
 Đổi IP hoặc user của Pi: sửa 2 dòng `PI_HOST`, `PI_USER` trong `upload_pi.cmd`.
-Cần cài sẵn trên Windows: Git for Windows và PuTTY.
+Cần cài sẵn trên Windows: Git for Windows, .NET SDK 8 trở lên, PuTTY.
+
+Muốn build trên Pi như cũ (không dùng PC):
+
+```bash
+cd ~/DDTank41-Linux/deploy/docker
+docker compose up -d --build
+```

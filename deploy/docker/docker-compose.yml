@@ -40,7 +40,9 @@ services:
   game:
     build:
       context: ../..
-      dockerfile: deploy/docker/Dockerfile
+      # deploy/docker/Dockerfile compiles the servers here; Dockerfile.prebuilt takes them already published
+      # into deploy/docker/prebuilt/ (by deploy/upload-to-pi.sh on a PC).
+      dockerfile: ${DDTANK_DOCKERFILE:-deploy/docker/Dockerfile}
     image: ddtank-game
     environment:
       DDTANK_PUBLIC_URL: "${DDTANK_PUBLIC_URL:?run ./init-env.sh first}"

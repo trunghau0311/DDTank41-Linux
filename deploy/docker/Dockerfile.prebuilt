@@ -1,0 +1,32 @@
+# Same image as deploy/docker/Dockerfile, but the servers are not compiled here: they were published on another
+# machine (deploy/upload-to-pi.sh runs "dotnet publish -r linux-arm64" on the PC) into deploy/docker/prebuilt/.
+# Used with: DDTANK_DOCKERFILE=deploy/docker/Dockerfile.prebuilt docker compose up -d --build
+# Build context: the repository root (see Dockerfile.prebuilt.dockerignore).
+
+FROM mcr.microsoft.com/dotnet/aspnet:8.0
+# fontconfig + Liberation fonts: SkiaSharp draws the wind numbers and captchas with "Arial" (Liberation Sans here).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libfontconfig1 fontconfig fonts-liberation fonts-dejavu-core tzdata \
+    && rm -rf /var/lib/apt/lists/* \
+    && fc-cache -f
+
+# The servers write logs, records and compiled scripts next to their binaries: owned by "app".
+COPY --chown=app:app deploy/docker/prebuilt /app
+# Site content the servers read at runtime (owned by "app", so files checked out as 0600 stay readable).
+COPY --chown=app:app ["Source Flash/FlashSV1", "/srv/ddtank/flash"]
+COPY --chown=app:app Tank.Request /srv/ddtank/Tank.Request
+COPY --chown=app:app Tank.Flash /srv/ddtank/Tank.Flash
+COPY --chown=app:app GameAdmin /srv/ddtank/GameAdmin
+COPY --chmod=755 deploy/docker/start.sh /usr/local/bin/ddtank-start
+
+RUN mkdir -p /data/resource /data/resource-cache /var/log/ddtank \
+    && chown app:app /data /data/resource /data/resource-cache /var/log/ddtank
+
+# Workstation GC: server GC keeps a heap per CPU core and uses much more memory.
+ENV DOTNET_gcServer=0 \
+    TZ=Asia/Ho_Chi_Minh
+
+EXPOSE 16200 16201
+VOLUME ["/data/resource-cache", "/var/log/ddtank"]
+# Starts as root to fix volume ownership, then runs the servers as the "app" user.
+ENTRYPOINT ["/usr/local/bin/ddtank-start"]

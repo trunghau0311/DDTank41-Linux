@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# Upload the files changed in this folder (compared with the original GitHub code, origin/main) to the
-# Raspberry Pi, then rebuild the server there and show the build progress.
-# Run from Windows with upload_pi.cmd (needs Git for Windows and PuTTY: plink, pscp).
+# Compile the servers on this PC for the Raspberry Pi (dotnet publish -r linux-arm64), upload them together with
+# the files changed in this folder (compared with the original GitHub code, origin/main), then on the Pi only
+# package them into the Docker image (deploy/docker/Dockerfile.prebuilt) and restart the server.
+# Run from Windows with upload_pi.cmd (needs Git for Windows, the .NET SDK and PuTTY: plink, pscp).
 #
-#   PI_HOST, PI_USER, PI_DIR can be set in the environment to override the defaults below.
+#   PI_HOST, PI_USER, PI_DIR, PI_RID can be set in the environment to override the defaults below.
 set -euo pipefail
 
 PI_HOST="${PI_HOST:-192.168.70.230}"
 PI_USER="${PI_USER:-pi}"
 PI_DIR="${PI_DIR:-DDTank41-Linux}"            # relative to the Pi user's home folder
+PI_RID="${PI_RID:-linux-arm64}"               # Raspberry Pi 4/5 with a 64-bit OS
+SERVICES="Center.Service Fighting.Service Road.Service Tank.Web GameAdmin.Web"
 
 cd "$(dirname "$0")/.."
+command -v dotnet >/dev/null || { echo "Khong tim thay dotnet. Cai .NET SDK 8 tro len: https://dotnet.microsoft.com/download"; exit 1; }
 
 PLINK="$(command -v plink || echo "/c/Program Files/PuTTY/plink.exe")"
 PSCP="$(command -v pscp || echo "/c/Program Files/PuTTY/pscp.exe")"
@@ -29,13 +33,8 @@ mapfile -t FILES < <( { git diff --name-only --diff-filter=ACMR "$BASE"; git ls-
       printf '%s\n' "$f"
     done )
 
-if [ ${#FILES[@]} -eq 0 ]; then
-  echo "Khong co file nao khac so voi code goc (origin/main). Khong can upload."
-  exit 0
-fi
-
-echo "=== Cac file se upload len ${PI_USER}@${PI_HOST}:~/${PI_DIR} ==="
-printf '  %s\n' "${FILES[@]}"
+echo "=== Cac file da sua se upload len ${PI_USER}@${PI_HOST}:~/${PI_DIR} ==="
+if [ ${#FILES[@]} -eq 0 ]; then echo "  (khong co)"; else printf '  %s\n' "${FILES[@]}"; fi
 echo
 
 STAGE="$(mktemp -d)"
@@ -48,27 +47,41 @@ for f in "${FILES[@]}"; do
   blob="$(git -c core.safecrlf=false hash-object -w --path="$f" -- "$f")"
   git cat-file -p "$blob" > "$STAGE/files/$f"
 done
-tar -C "$STAGE/files" -cf "$STAGE/upload.tar" .
+
+echo "=== Build server tren PC cho Pi (${PI_RID}) ( $(date '+%H:%M:%S') ) ==="
+PREBUILT="$STAGE/files/deploy/docker/prebuilt"
+for p in $SERVICES; do
+  echo "--- $p"
+  dotnet publish "$p/$p.csproj" -c Release -r "$PI_RID" --self-contained false \
+    -o "$(cygpath -w "$PREBUILT/$p")" -nologo -v q -clp:ErrorsOnly \
+    || { echo "!!! BUILD LOI o $p - sua loi roi chay lai"; exit 1; }
+done
+find "$PREBUILT" -name '*.pdb' -delete
+echo "=== Build xong ( $(date '+%H:%M:%S') ), dung luong: $(du -sh "$PREBUILT" | cut -f1). Dang nen... ==="
+tar -C "$STAGE/files" -czf "$STAGE/upload.tar" .
+echo "    File nen: $(du -h "$STAGE/upload.tar" | cut -f1)"
 
 cat > "$STAGE/build-on-pi.sh" <<EOF
 #!/usr/bin/env bash
 set -u
 cd ~/${PI_DIR} || { echo "Khong thay thu muc ~/${PI_DIR} tren Pi"; exit 1; }
-tar -m -xf /tmp/ddtank-upload.tar && rm -f /tmp/ddtank-upload.tar
+rm -rf deploy/docker/prebuilt
+tar -m -xzf /tmp/ddtank-upload.tar && rm -f /tmp/ddtank-upload.tar
 find . -path ./.git -prune -o -name '*.sh' -type f -exec chmod +x {} +
-echo "=== Da giai nen ${#FILES[@]} file vao ~/${PI_DIR} ==="
+echo "=== Da giai nen ${#FILES[@]} file da sua + server da build vao ~/${PI_DIR} ==="
 cd deploy/docker
 START="\$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-echo "=== Bat dau build ( \$(date '+%H:%M:%S') ) - log luu o ~/rebuild.log ==="
-echo "    Dong cua so nay thi build VAN CHAY TIEP tren Pi. Xem lai: tail -f ~/rebuild.log"
-# setsid + nohup: the build keeps going if this window is closed or Ctrl+C is pressed. "up -d" runs the server in
-# the background, and docker restarts it after a reboot (restart: unless-stopped).
+echo "=== Dong goi image va khoi dong lai server ( \$(date '+%H:%M:%S') ) - log luu o ~/rebuild.log ==="
+echo "    Dong cua so nay thi viec nay VAN CHAY TIEP tren Pi. Xem lai: tail -f ~/rebuild.log"
+# setsid + nohup: keeps going if this window is closed or Ctrl+C is pressed. "up -d" runs the server in the
+# background, and docker restarts it after a reboot (restart: unless-stopped).
+export DDTANK_DOCKERFILE=deploy/docker/Dockerfile.prebuilt
 setsid nohup sh -c 'docker compose --progress plain up -d --build; echo "BUILD_EXIT=\$?"' > ~/rebuild.log 2>&1 < /dev/null &
 tail -n +1 -f ~/rebuild.log | awk '{print; fflush()} /^BUILD_EXIT=/{exit}'
 if ! grep -q '^BUILD_EXIT=0' ~/rebuild.log; then
   echo; echo "!!! BUILD LOI - xem cac dong tren hoac: tail -50 ~/rebuild.log"; exit 1
 fi
-echo; echo "=== Build xong ( \$(date '+%H:%M:%S') ). Dang khoi dong server... ==="
+echo; echo "=== Dong goi xong ( \$(date '+%H:%M:%S') ). Dang khoi dong server... ==="
 timeout 900 docker compose logs -f --no-log-prefix --since "\$START" game \
   | awk '{print; fflush()} /All services are running|FAILED|did not start/{exit}'
 echo
@@ -82,13 +95,14 @@ EOF
 
 if [ -n "${DRY_RUN:-}" ]; then
   echo "DRY_RUN: khong upload. Kiem tra CRLF trong file se gui:"
-  grep -rlI $'\r' "$STAGE/files" || echo "  (khong file nao co CRLF)"
+  ( cd "$STAGE/files" && grep -lI $'\r' -- "${FILES[@]}" ) || echo "  (khong file nao co CRLF)"
+  ls "$PREBUILT"; file "$PREBUILT/Tank.Web/libSkiaSharp.so" 2>/dev/null | cut -d, -f1-2
   bash -n "$STAGE/build-on-pi.sh" && echo "  script build tren Pi: cu phap OK"
   exit 0
 fi
 
 read -r -s -p "Mat khau SSH cua ${PI_USER}@${PI_HOST}: " PW; echo
-echo "=== Dang upload... ==="
-"$PSCP" -pw "$PW" -q "$STAGE/upload.tar" "${PI_USER}@${PI_HOST}:/tmp/ddtank-upload.tar"
+echo "=== Dang upload ( $(du -h "$STAGE/upload.tar" | cut -f1) )... ==="
+"$PSCP" -pw "$PW" "$STAGE/upload.tar" "${PI_USER}@${PI_HOST}:/tmp/ddtank-upload.tar"
 "$PSCP" -pw "$PW" -q "$STAGE/build-on-pi.sh" "${PI_USER}@${PI_HOST}:/tmp/ddtank-build.sh"
 "$PLINK" -t -pw "$PW" "${PI_USER}@${PI_HOST}" "sed -i 's/\r\$//' /tmp/ddtank-build.sh; bash /tmp/ddtank-build.sh; rc=\$?; rm -f /tmp/ddtank-build.sh; exit \$rc"
