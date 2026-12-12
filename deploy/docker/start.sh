@@ -50,6 +50,9 @@ settings() {
       add Port $FIGHT
       ;;
     Road.Service)
+      # Listen on every interface: a real Flash Player (FlashBrowser) connects to 16202 from outside the
+      # container. Ruffle players come through Tank.Web's WebSocket proxy on 127.0.0.1.
+      add IP 0.0.0.0
       add Port $GAME
       add LoginServerPort $CENTER
       add CenterServiceAddress "$CENTER_ADDRESS"
