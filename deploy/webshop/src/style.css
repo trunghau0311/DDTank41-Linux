@@ -1,0 +1,35 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #1d2433; color: #e8e8e8; font: 14px/1.4 "Segoe UI", Arial, sans-serif; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
+h1 { margin: 0 0 12px; color: #ffcc4d; }
+h2 { margin: 0 0 10px; font-size: 17px; color: #ffcc4d; }
+.top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.box { background: #283149; border-radius: 8px; padding: 14px; margin-bottom: 14px; }
+.login { max-width: 360px; margin: 40px auto; }
+label { display: block; margin: 6px 0; }
+.row label, .item label { display: inline-block; margin: 0 8px 0 0; }
+input, select, textarea, button { font: inherit; padding: 6px 8px; border-radius: 5px; border: 1px solid #4a5679; background: #1d2433; color: #fff; }
+textarea { width: 100%; }
+.login input { width: 100%; }
+button { background: #e8a317; border-color: #e8a317; color: #1d2433; font-weight: bold; cursor: pointer; }
+button:hover { background: #ffcc4d; }
+button.link { background: none; border: none; color: #8ab4ff; padding: 0 4px; font-weight: normal; }
+form.inline { display: inline; }
+.msg { padding: 8px 12px; border-radius: 5px; }
+.msg.ok { background: #1f5130; }
+.msg.err, .err { color: #ff8a8a; }
+.msg.err { background: #5a2323; color: #fff; }
+.hint { color: #aab3c8; font-size: 13px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.item { background: #1d2433; border-radius: 6px; padding: 8px; text-align: center; }
+.item .icon { height: 80px; display: flex; align-items: center; justify-content: center; }
+.item .icon img { max-width: 78px; max-height: 78px; }
+.item .name { font-weight: bold; min-height: 38px; }
+.item .tid { color: #8890a6; font-size: 12px; margin-bottom: 4px; }
+.item input[type=number] { width: 58px; padding: 3px 4px; }
+.item button { margin-top: 6px; width: 100%; }
+.pager { margin: 10px 0; text-align: center; }
+.pager a { color: #8ab4ff; margin: 0 8px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px; border-bottom: 1px solid #3a4562; }
+code { background: #1d2433; padding: 1px 4px; border-radius: 3px; }

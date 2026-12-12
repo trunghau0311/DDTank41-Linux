@@ -303,3 +303,25 @@ Muốn build trên Pi như cũ (không dùng PC):
 cd ~/DDTank41-Linux/deploy/docker
 docker compose up -d --build
 ```
+
+---
+
+## 13. Webshop (Apache + PHP, cổng 16210)
+
+Webshop chạy trong container riêng `webshop` (code ở `deploy/webshop/`), tự build khi chạy `upload_pi.cmd`
+hoặc `docker compose up -d --build`.
+
+| Trang | Địa chỉ | Dùng cho |
+|---|---|---|
+| Webshop | `http://trunghau0311.ddns.net:16210/` | Người chơi: đăng nhập bằng tài khoản game, tìm vật phẩm theo tên/ID, nhận miễn phí qua thư; nhập giftcode |
+| Quản lý giftcode | `http://trunghau0311.ddns.net:16210/admin.php` | Admin (mật khẩu = `DDTANK_ADMIN_PASSWORD`): tạo / xóa giftcode, tìm ID vật phẩm |
+
+- Vật phẩm gửi vào **thư trong game**, vĩnh viễn, không trừ xu. Người đang online nhận thư ngay.
+- Hình vật phẩm lấy từ chính server game (cổng 16200), **không cần NAT thêm cổng CDN**.
+- Router: NAT thêm **TCP 16210 → 192.168.70.230:16210**.
+- Tùy chọn trong `.env` (sửa xong chạy `docker compose up -d`):
+  - `WEBSHOP_DAILY_LIMIT=20`: mỗi tài khoản nhận tối đa 20 lần/ngày (mặc định 0 = không giới hạn).
+  - `WEBSHOP_MAX_STRENGTHEN=12`: cấp cường hóa cao nhất được chọn (0–15).
+  - `DDTANK_WEBSHOP_BIND=127.0.0.1`: tắt webshop với bên ngoài.
+- Giftcode: mỗi dòng `ID SốLượng [CườngHóa]`, tối đa 5 vật phẩm; mỗi tài khoản dùng 1 mã 1 lần.
+- Lịch sử nhận đồ: bảng `Project_Player34.Webshop_Log`.

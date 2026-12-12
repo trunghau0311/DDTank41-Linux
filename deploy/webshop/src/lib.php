@@ -1,0 +1,361 @@
+<?php
+// Shared code of the webshop: settings, database, session, sending items through GameAdmin.Web.
+declare(strict_types=1);
+
+date_default_timezone_set(getenv('TZ') ?: 'Asia/Ho_Chi_Minh');
+
+const APP_NAME = 'DanDanTang';           // Db_Membership application of the game accounts (Tank.Web SiteTitle)
+const PER_PAGE = 30;
+
+function env(string $key, string $default = ''): string
+{
+    $v = getenv($key);
+    return ($v === false || $v === '') ? $default : $v;
+}
+
+function cfg(): array
+{
+    static $c = null;
+    if ($c === null) {
+        $public = rtrim(env('PUBLIC_URL', 'http://127.0.0.1:16200'), '/');
+        $c = [
+            'db_host' => env('DB_HOST', 'mariadb'),
+            'db_port' => env('DB_PORT', '16207'),
+            'db_user' => env('DB_USER', 'ddtank'),
+            'db_pass' => env('DB_PASSWORD'),
+            'admin_url' => rtrim(env('ADMIN_URL', 'http://game:16201'), '/'),
+            'admin_pass' => env('ADMIN_PASSWORD'),
+            // Item icons: the game's own /resource/ (port 16200, already reachable by the players).
+            'resource' => $public . '/resource/',
+            'daily_limit' => max(0, (int) env('WEBSHOP_DAILY_LIMIT', '0')),
+            'max_strengthen' => max(0, min(15, (int) env('WEBSHOP_MAX_STRENGTHEN', '12'))),
+        ];
+    }
+    return $c;
+}
+
+function db(): PDO
+{
+    static $pdo = null;
+    if ($pdo === null) {
+        $c = cfg();
+        $pdo = new PDO(
+            "mysql:host={$c['db_host']};port={$c['db_port']};charset=utf8mb4",
+            $c['db_user'],
+            $c['db_pass'],
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
+        );
+        ensure_tables($pdo);
+    }
+    return $pdo;
+}
+
+/** Webshop tables, in Project_Player34 (the "ddtank" login can create tables there). */
+function ensure_tables(PDO $pdo): void
+{
+    $pdo->exec("CREATE TABLE IF NOT EXISTS Project_Player34.Webshop_Giftcode (
+        Code VARCHAR(32) NOT NULL PRIMARY KEY,
+        Items VARCHAR(2000) NOT NULL,
+        MaxUses INT NOT NULL DEFAULT 0,
+        Used INT NOT NULL DEFAULT 0,
+        ExpiresAt DATETIME NULL,
+        CreatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS Project_Player34.Webshop_Giftcode_Use (
+        Code VARCHAR(32) NOT NULL,
+        UserName VARCHAR(200) NOT NULL,
+        UsedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (Code, UserName)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS Project_Player34.Webshop_Log (
+        ID INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        UserName VARCHAR(200) NOT NULL,
+        Source VARCHAR(20) NOT NULL,
+        Detail VARCHAR(2000) NOT NULL,
+        CreatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY (UserName, CreatedAt)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+function h(?string $s): string
+{
+    return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
+}
+
+function start_session(): void
+{
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax']);
+        session_name('webshop');
+        session_start();
+    }
+    if (empty($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(16));
+    }
+}
+
+function csrf_field(): string
+{
+    return '<input type="hidden" name="csrf" value="' . h($_SESSION['csrf']) . '">';
+}
+
+function check_csrf(): bool
+{
+    return isset($_POST['csrf']) && hash_equals($_SESSION['csrf'] ?? '', (string) $_POST['csrf']);
+}
+
+/** Game account login: Db_Membership keeps md5(password), as the login page of the game sends it. */
+function check_game_login(string $user, string $pass): ?string
+{
+    $st = db()->prepare("SELECT u.UserName FROM Db_Membership.Mem_Users u
+        JOIN Db_Membership.Mem_Application a ON a.ApplicationId = u.ApplicationId
+        JOIN Db_Membership.Mem_UserInfo i ON i.ApplicationId = u.ApplicationId AND i.UserId = u.UserId
+        WHERE a.ApplicationName = ? AND u.UserName = ? AND i.Password = ? LIMIT 1");
+    $st->execute([APP_NAME, $user, md5($pass)]);
+    $name = $st->fetchColumn();
+    return $name === false ? null : (string) $name;
+}
+
+function find_character(string $user): ?array
+{
+    $st = db()->prepare("SELECT UserID, NickName, Grade, Sex, Money, Gold, State FROM Project_Player34.Sys_Users_Detail
+        WHERE UserName = ? AND IsExist = 1 LIMIT 1");
+    $st->execute([$user]);
+    $row = $st->fetch();
+    return $row ?: null;
+}
+
+/** Icon of an item template, same paths as GameAdmin.Web/ItemHtml.cs. */
+function icon_url(array $item): string
+{
+    static $paths = [
+        1 => 'image/equip/{s}/head/{p}/icon_1.png', 2 => 'image/equip/{s}/glass/{p}/icon_1.png',
+        3 => 'image/equip/{s}/hair/{p}/icon_1.png', 4 => 'image/equip/{s}/eff/{p}/icon_1.png',
+        5 => 'image/equip/{s}/cloth/{p}/icon_1.png', 6 => 'image/equip/{s}/face/{p}/icon_1.png',
+        7 => 'image/arm/{p}/00.png', 27 => 'image/arm/{p}/00.png',
+        8 => 'image/equip/armlet/{p}/icon.png', 9 => 'image/equip/ring/{p}/icon.png',
+        11 => 'image/unfrightprop/{p}/icon.png', 30 => 'image/unfrightprop/{p}/icon.png',
+        34 => 'image/unfrightprop/{p}/icon.png', 35 => 'image/unfrightprop/{p}/icon.png',
+        36 => 'image/unfrightprop/{p}/icon.png', 40 => 'image/unfrightprop/{p}/icon.png',
+        60 => 'image/unfrightprop/{p}/icon.png', 12 => 'image/task/{p}/icon.png',
+        13 => 'image/equip/{s}/suits/{p}/icon_1.png', 14 => 'image/equip/necklace/{p}/icon.png',
+        15 => 'image/equip/wing/{p}/icon.png', 16 => 'image/specialprop/chatBall/{p}/icon.png',
+        17 => 'image/equip/offhand/{p}/icon.png', 31 => 'image/equip/offhand/{p}/icon.png',
+        18 => 'image/cardbox/{p}/icon.png', 19 => 'image/prop/{p}/icon.png', 20 => 'image/prop/{p}/icon.png',
+        23 => 'image/prop/{p}/icon.png', 28 => 'image/prop/{p}/icon.png', 29 => 'image/prop/{p}/icon.png',
+        25 => 'image/gift/{p}/icon.png', 26 => 'image/card/{p}/icon.jpg',
+        50 => 'image/petequip/arm/{p}/icon.png', 51 => 'image/petequip/hat/{p}/icon.png',
+        52 => 'image/petequip/cloth/{p}/icon.png',
+    ];
+    $cat = (int) $item['CategoryID'];
+    $pic = (string) $item['Pic'];
+    if ($pic === '' || $pic === 'default' || !isset($paths[$cat])) {
+        return '';
+    }
+    $sex = ((int) $item['NeedSex'] === 1) ? 'm' : 'f';
+    return cfg()['resource'] . strtolower(str_replace(['{p}', '{s}'], [$pic, $sex], $paths[$cat]));
+}
+
+function categories(): array
+{
+    return db()->query("SELECT c.ID, c.Name FROM Project_Game34.Shop_Goods_Categorys c
+        WHERE EXISTS (SELECT 1 FROM Project_Game34.Shop_Goods g WHERE g.CategoryID = c.ID)
+        ORDER BY c.ID")->fetchAll();
+}
+
+/** Item search by name (and category), one page. Returns [rows, total]. */
+function search_items(string $q, int $cat, int $page): array
+{
+    $where = ["Name IS NOT NULL", "Name <> ''"];
+    $args = [];
+    if ($q !== '') {
+        if (ctype_digit($q)) {
+            $where[] = "(Name LIKE ? OR TemplateID = ?)";
+            $args[] = '%' . $q . '%';
+            $args[] = (int) $q;
+        } else {
+            $where[] = "Name LIKE ?";
+            $args[] = '%' . addcslashes($q, '%_\\') . '%';
+        }
+    }
+    if ($cat > 0) {
+        $where[] = "CategoryID = ?";
+        $args[] = $cat;
+    }
+    $w = implode(' AND ', $where);
+    $st = db()->prepare("SELECT COUNT(*) FROM Project_Game34.Shop_Goods WHERE $w");
+    $st->execute($args);
+    $total = (int) $st->fetchColumn();
+    $offset = max(0, ($page - 1) * PER_PAGE);
+    $st = db()->prepare("SELECT TemplateID, Name, CategoryID, Pic, NeedSex, MaxCount, Description
+        FROM Project_Game34.Shop_Goods WHERE $w ORDER BY TemplateID LIMIT " . PER_PAGE . " OFFSET $offset");
+    $st->execute($args);
+    return [$st->fetchAll(), $total];
+}
+
+function get_item(int $id): ?array
+{
+    $st = db()->prepare("SELECT TemplateID, Name, CategoryID, Pic, NeedSex, MaxCount FROM Project_Game34.Shop_Goods
+        WHERE TemplateID = ? LIMIT 1");
+    $st->execute([$id]);
+    $row = $st->fetch();
+    return $row ?: null;
+}
+
+/** Count clamped to what one stack of the item can hold. */
+function clamp_count(array $item, int $count): int
+{
+    $max = max(1, (int) $item['MaxCount']);
+    return max(1, min($count, $max));
+}
+
+/**
+ * Sends items by in-game mail, through GameAdmin.Web's page method SendMailByAdmin (the code the admin site uses).
+ * $items: list of [TemplateID, Count, Strengthen]. Returns [ok, message].
+ */
+function send_items(string $userName, array $items, string $title, string $content): array
+{
+    $param = [];
+    foreach ($items as [$tid, $count, $str]) {
+        // TemplateID,Count,ValidDays(0 = permanent),Strengthen,Attack,Defend,Agility,Luck,IsBind
+        $param[] = implode(',', [(int) $tid, (int) $count, 0, (int) $str, 0, 0, 0, 0, 'false']);
+    }
+    $res = admin_call('SendMailByAdmin', [
+        'title' => $title,
+        'content' => $content,
+        'UserName' => $userName,
+        'param' => implode('|', $param),
+    ]);
+    if ($res === null) {
+        return [false, 'Không kết nối được máy chủ game. Thử lại sau.'];
+    }
+    $text = trim(strip_tags($res));
+    return [mb_stripos($text, 'thành công') !== false, $text];
+}
+
+/** Calls a GameAdmin.Web page method, logging in with the admin password (cookie kept in /tmp). */
+function admin_call(string $method, array $args, bool $retry = true): ?string
+{
+    $c = cfg();
+    $jar = sys_get_temp_dir() . '/webshop-admin-cookie';
+    if (!is_file($jar) && !admin_login($jar)) {
+        return null;
+    }
+    $ch = curl_init($c['admin_url'] . '/Admin/mainRequest.ashx/' . $method);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => json_encode($args, JSON_UNESCAPED_UNICODE),
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8'],
+        CURLOPT_COOKIEFILE => $jar,
+        CURLOPT_COOKIEJAR => $jar,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 30,
+    ]);
+    $body = curl_exec($ch);
+    $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    if ($code === 401 && $retry) {
+        @unlink($jar);
+        return admin_call($method, $args, false);
+    }
+    if ($body === false || $code !== 200) {
+        error_log("webshop: $method answered HTTP $code: " . substr((string) $body, 0, 300));
+        return null;
+    }
+    $json = json_decode($body, true);
+    return is_array($json) && isset($json['d']) ? (string) $json['d'] : null;
+}
+
+function admin_login(string $jar): bool
+{
+    $c = cfg();
+    if ($c['admin_pass'] === '') {
+        error_log('webshop: ADMIN_PASSWORD is not set');
+        return false;
+    }
+    $ch = curl_init($c['admin_url'] . '/login');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => http_build_query(['password' => $c['admin_pass'], 'ReturnUrl' => '/']),
+        CURLOPT_COOKIEJAR => $jar,
+        CURLOPT_COOKIEFILE => $jar,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_TIMEOUT => 15,
+    ]);
+    curl_exec($ch);
+    $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    if ($code !== 302) {
+        error_log("webshop: admin login failed (HTTP $code)");
+        @unlink($jar);
+        return false;
+    }
+    return true;
+}
+
+function log_send(string $user, string $source, string $detail): void
+{
+    db()->prepare("INSERT INTO Project_Player34.Webshop_Log (UserName, Source, Detail, CreatedAt) VALUES (?, ?, ?, ?)")
+        ->execute([$user, $source, mb_substr($detail, 0, 2000), date('Y-m-d H:i:s')]);
+}
+
+function sends_today(string $user): int
+{
+    $st = db()->prepare("SELECT COUNT(*) FROM Project_Player34.Webshop_Log
+        WHERE UserName = ? AND Source = 'shop' AND CreatedAt >= ?");
+    $st->execute([$user, date('Y-m-d 00:00:00')]);
+    return (int) $st->fetchColumn();
+}
+
+/** "TemplateID:Count:Strengthen;..." <-> list of [TemplateID, Count, Strengthen]. */
+function parse_code_items(string $s): array
+{
+    $out = [];
+    foreach (array_filter(explode(';', $s)) as $part) {
+        $f = array_map('intval', explode(':', $part)) + [0, 1, 0];
+        $out[] = [$f[0], max(1, $f[1]), max(0, $f[2])];
+    }
+    return $out;
+}
+
+function item_names(array $items): string
+{
+    $names = [];
+    foreach ($items as [$tid, $count, $str]) {
+        $it = get_item($tid);
+        $names[] = ($it ? $it['Name'] : "#$tid") . " x$count" . ($str > 0 ? " (+$str)" : '');
+    }
+    return implode(', ', $names);
+}
+
+function page_head(string $title): void
+{
+    echo '<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+        . '<title>' . h($title) . '</title><link rel="stylesheet" href="style.css"></head><body><div class="wrap">';
+}
+
+function page_foot(): void
+{
+    echo '</div></body></html>';
+}
+
+function pager(int $page, int $total, array $query): string
+{
+    $pages = (int) ceil($total / PER_PAGE);
+    if ($pages <= 1) {
+        return '';
+    }
+    $out = '<div class="pager">';
+    $link = function (int $p, string $label) use ($query): string {
+        return '<a href="?' . h(http_build_query($query + ['page' => $p])) . '">' . $label . '</a>';
+    };
+    if ($page > 1) {
+        $out .= $link($page - 1, '&laquo; Trước');
+    }
+    $out .= ' Trang ' . $page . '/' . $pages . ' ';
+    if ($page < $pages) {
+        $out .= $link($page + 1, 'Sau &raquo;');
+    }
+    return $out . '</div>';
+}
