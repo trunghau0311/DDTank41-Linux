@@ -2,7 +2,9 @@
 
 	<!-- Gunny app for Android and iOS: the game's website in a WebView (Ruffle) with on-screen keys. -->
 	<PropertyGroup>
-		<TargetFrameworks>net10.0-android;net10.0-ios</TargetFrameworks>
+		<!-- iOS only on a Mac (Apple's tools): Windows then needs no iOS workload to build the Android app -->
+		<TargetFrameworks>net10.0-android</TargetFrameworks>
+		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('osx'))">$(TargetFrameworks);net10.0-ios</TargetFrameworks>
 		<OutputType>Exe</OutputType>
 		<RootNamespace>GunnyApp</RootNamespace>
 		<UseMaui>true</UseMaui>
