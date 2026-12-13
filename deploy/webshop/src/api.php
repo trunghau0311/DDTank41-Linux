@@ -34,7 +34,8 @@ if ($user === null && !$isAdmin) {
 try {
     if ($action === 'search') {
         [$rows, $total] = search_items(trim((string) ($_GET['q'] ?? '')), (int) ($_GET['cat'] ?? 0),
-            max(1, (int) ($_GET['page'] ?? 1)), (int) ($_GET['sex'] ?? -1));
+            max(1, (int) ($_GET['page'] ?? 1)), (int) ($_GET['sex'] ?? -1),
+            (string) ($_GET['sort'] ?? ''));
         out(['items' => array_map('item_json', $rows), 'total' => $total, 'perPage' => PER_PAGE]);
     }
 

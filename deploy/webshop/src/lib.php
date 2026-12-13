@@ -176,8 +176,18 @@ function categories(): array
     return $out;
 }
 
+/** ORDER BY of a search: the base stats (not armour or damage) from high to low, else by ID. */
+function sort_sql(string $sort): string
+{
+    $by = [
+        'sum' => '(Attack + Defence + Agility + Luck)',
+        'atk' => 'Attack', 'def' => 'Defence', 'agi' => 'Agility', 'luck' => 'Luck',
+    ];
+    return isset($by[$sort]) ? $by[$sort] . ' DESC, TemplateID' : 'TemplateID';
+}
+
 /** Item search by name, category and sex (NeedSex: -1 all, 0 both, 1 male, 2 female), one page. Returns [rows, total]. */
-function search_items(string $q, int $cat, int $page, int $sex = -1): array
+function search_items(string $q, int $cat, int $page, int $sex = -1, string $sort = ''): array
 {
     $where = ["Name IS NOT NULL", "Name <> ''"];
     $args = [];
@@ -206,7 +216,7 @@ function search_items(string $q, int $cat, int $page, int $sex = -1): array
     $offset = max(0, ($page - 1) * PER_PAGE);
     $st = db()->prepare("SELECT TemplateID, Name, CategoryID, Pic, NeedSex, MaxCount, Description,
             Attack, Defence, Agility, Luck, NeedLevel, Property7
-        FROM Project_Game34.Shop_Goods WHERE $w ORDER BY TemplateID LIMIT " . PER_PAGE . " OFFSET $offset");
+        FROM Project_Game34.Shop_Goods WHERE $w ORDER BY " . sort_sql($sort) . " LIMIT " . PER_PAGE . " OFFSET $offset");
     $st->execute($args);
     return [$st->fetchAll(), $total];
 }
