@@ -69,6 +69,11 @@ function ensure_tables(PDO $pdo): void
         UsedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (Code, UserName)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Items that the game itself gives out (shops, drops, quests, boxes, events...): only these can be sent.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS Project_Player34.Webshop_Obtainable (
+        TemplateID INT NOT NULL PRIMARY KEY,
+        Sources VARCHAR(300) NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $pdo->exec("CREATE TABLE IF NOT EXISTS Project_Player34.Webshop_Log (
         ID INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
         UserName VARCHAR(200) NOT NULL,
@@ -158,15 +163,121 @@ function icon_url(array $item): string
     return cfg()['resource'] . strtolower(str_replace(['{p}', '{s}'], [$pic, $sex], $paths[$cat]));
 }
 
+/**
+ * Where the game gives out items: [label, SQL listing TemplateIDs]. An item no shop, drop, quest, box, event
+ * or reward of the game refers to was never meant for players (unfinished or other versions' items, which
+ * can break the client: worn, they left the lobby blank), so the webshop does not send it.
+ */
+const ITEM_SOURCES = [
+    ['Shop', 'SELECT TemplateID FROM Project_Game34.Shop'],
+    ['Rơi đồ', 'SELECT ItemId FROM Project_Game34.Drop_Item'],
+    ['Nhiệm vụ', 'SELECT RewardItemID FROM Project_Game34.Quest_Goods'],
+    ['Hộp quà', 'SELECT TemplateId FROM Project_Game34.Shop_Goods_Box'],
+    ['Quà hằng ngày', 'SELECT TemplateID FROM Project_Game34.Daily_Award'],
+    ['Quà đăng nhập', 'SELECT RewardItemID FROM Project_Game34.Login_Award_Item_Template'],
+    ['Sự kiện', 'SELECT TemplateID FROM Project_Game34.Event_Award_Item'],
+    ['Sự kiện', 'SELECT TemplateId FROM Project_Game34.Event_Reward_Goods'],
+    ['Sự kiện', 'SELECT TemplateID FROM Project_Game34.Event_LiveGoods'],
+    ['Hoạt động', 'SELECT ItemID FROM Project_Game34.Active_Award'],
+    ['Hoạt động', 'SELECT TemplateID FROM Project_Game34.Active_Convert_Item'],
+    ['Hoạt động', 'SELECT TemplateID FROM Project_Game34.Activity_System_Item'],
+    ['Hoạt động', 'SELECT TemplateID FROM Project_Game34.Communal_Active_Award'],
+    ['Guild', 'SELECT ItemID FROM Project_Game34.Consortia_TaskAward'],
+    ['Liên đấu', 'SELECT TemplateID FROM Project_Game34.DailyLeagueAwardItems'],
+    ['Sao may mắn', 'SELECT TemplateID FROM Project_Game34.LuckyStart_Topten_Award'],
+    ['Hộp thời gian', 'SELECT TemplateID FROM Project_Game34.User_Box'],
+    ['Hộp thời gian', 'SELECT TemplateID FROM Project_Game34.LoadUserBox'],
+    ['Dung luyện', 'SELECT Reward FROM Project_Game34.Item_Fusion'],
+    ['Quà người chơi cũ', 'SELECT RewardItemID FROM Project_Game34.Old_Player_Award_Info'],
+];
+
+/** Fills Webshop_Obtainable from ITEM_SOURCES and the dungeon rewards (Pve_Info). Returns the number of items. */
+function rebuild_obtainable(): int
+{
+    $pdo = db();
+    $known = array_flip(array_map('intval', $pdo->query("SELECT TemplateID FROM Project_Game34.Shop_Goods")->fetchAll(PDO::FETCH_COLUMN)));
+    $found = [];
+    $add = function (int $id, string $label) use (&$found, $known): void {
+        if ($id > 0 && isset($known[$id])) {
+            $found[$id][$label] = true;
+        }
+    };
+    foreach (ITEM_SOURCES as [$label, $sql]) {
+        try {
+            foreach ($pdo->query($sql)->fetchAll(PDO::FETCH_COLUMN) as $id) {
+                $add((int) $id, $label);
+            }
+        } catch (PDOException $e) {
+            error_log("webshop: item source skipped ($sql): " . $e->getMessage());
+        }
+    }
+    try {
+        // dungeon rewards: lists of TemplateIDs per difficulty
+        foreach ($pdo->query("SELECT SimpleTemplateIds, NormalTemplateIds, HardTemplateIds, TerrorTemplateIds
+                FROM Project_Game34.Pve_Info")->fetchAll(PDO::FETCH_NUM) as $row) {
+            foreach ($row as $list) {
+                foreach (preg_split('/[^0-9]+/', (string) $list, -1, PREG_SPLIT_NO_EMPTY) as $id) {
+                    $add((int) $id, 'Phó bản');
+                }
+            }
+        }
+    } catch (PDOException $e) {
+        error_log('webshop: Pve_Info skipped: ' . $e->getMessage());
+    }
+    $pdo->beginTransaction();
+    try {
+        $pdo->exec("DELETE FROM Project_Player34.Webshop_Obtainable");
+        $st = $pdo->prepare("INSERT INTO Project_Player34.Webshop_Obtainable (TemplateID, Sources) VALUES (?, ?)");
+        foreach ($found as $id => $labels) {
+            $st->execute([$id, mb_substr(implode(', ', array_keys($labels)), 0, 300)]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+    return count($found);
+}
+
+/** Builds the list of obtainable items the first time (it stays until a GM rebuilds it). */
+function obtainable_ready(): void
+{
+    static $done = false;
+    if (!$done) {
+        $done = true;
+        if ((int) db()->query("SELECT COUNT(*) FROM Project_Player34.Webshop_Obtainable")->fetchColumn() === 0) {
+            rebuild_obtainable();
+        }
+    }
+}
+
+function is_obtainable(int $templateId): bool
+{
+    obtainable_ready();
+    $st = db()->prepare("SELECT 1 FROM Project_Player34.Webshop_Obtainable WHERE TemplateID = ?");
+    $st->execute([$templateId]);
+    return (bool) $st->fetchColumn();
+}
+
+/** An item that may be sent: known and obtainable in the game, else null. */
+function get_sendable_item(int $id): ?array
+{
+    $item = get_item($id);
+    return $item !== null && is_obtainable($id) ? $item : null;
+}
+
 /** Item categories that have items, each with the icon of one of its items: [{id, name, icon}]. */
 function categories(): array
 {
+    obtainable_ready();
     $rows = db()->query("SELECT c.ID, c.Name,
             (SELECT g.TemplateID FROM Project_Game34.Shop_Goods g
              WHERE g.CategoryID = c.ID AND g.Pic IS NOT NULL AND g.Pic NOT IN ('', 'default')
+               AND g.TemplateID IN (SELECT TemplateID FROM Project_Player34.Webshop_Obtainable)
              ORDER BY g.TemplateID LIMIT 1) AS Sample
         FROM Project_Game34.Shop_Goods_Categorys c
-        WHERE EXISTS (SELECT 1 FROM Project_Game34.Shop_Goods g WHERE g.CategoryID = c.ID)
+        WHERE EXISTS (SELECT 1 FROM Project_Game34.Shop_Goods g WHERE g.CategoryID = c.ID
+            AND g.TemplateID IN (SELECT TemplateID FROM Project_Player34.Webshop_Obtainable))
         ORDER BY c.ID")->fetchAll();
     $out = [];
     foreach ($rows as $r) {
@@ -189,7 +300,8 @@ function sort_sql(string $sort): string
 /** Item search by name, category and sex (NeedSex: -1 all, 0 both, 1 male, 2 female), one page. Returns [rows, total]. */
 function search_items(string $q, int $cat, int $page, int $sex = -1, string $sort = ''): array
 {
-    $where = ["Name IS NOT NULL", "Name <> ''"];
+    obtainable_ready();
+    $where = ["Name IS NOT NULL", "Name <> ''", "TemplateID IN (SELECT TemplateID FROM Project_Player34.Webshop_Obtainable)"];
     $args = [];
     if ($q !== '') {
         if (ctype_digit($q)) {
@@ -215,7 +327,8 @@ function search_items(string $q, int $cat, int $page, int $sex = -1, string $sor
     $total = (int) $st->fetchColumn();
     $offset = max(0, ($page - 1) * PER_PAGE);
     $st = db()->prepare("SELECT TemplateID, Name, CategoryID, Pic, NeedSex, MaxCount, Description,
-            Attack, Defence, Agility, Luck, NeedLevel, Property7
+            Attack, Defence, Agility, Luck, NeedLevel, Property7,
+            (SELECT o.Sources FROM Project_Player34.Webshop_Obtainable o WHERE o.TemplateID = Shop_Goods.TemplateID) AS Sources
         FROM Project_Game34.Shop_Goods WHERE $w ORDER BY " . sort_sql($sort) . " LIMIT " . PER_PAGE . " OFFSET $offset");
     $st->execute($args);
     return [$st->fetchAll(), $total];
@@ -250,6 +363,7 @@ function item_json(array $it): array
         ]),
         'level' => (int) ($it['NeedLevel'] ?? 0),
         'sex' => (int) ($it['NeedSex'] ?? 0),
+        'src' => (string) ($it['Sources'] ?? ''),
     ];
 }
 

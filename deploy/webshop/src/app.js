@@ -57,6 +57,9 @@ function details(it) {
             return el('span', { text: k + ' ' + stats[k] });
         }).concat(it.level > 1 ? [el('span', { class: 'lv', text: 'Cấp ' + it.level })] : [])));
     }
+    if (it.src) {
+        box.appendChild(el('div', { class: 'src', text: 'Nguồn: ' + it.src }));
+    }
     if (it.desc) {
         var d = el('div', { class: 'desc', text: it.desc, title: 'Bấm để xem đầy đủ' });
         d.addEventListener('click', function (e) { e.stopPropagation(); d.classList.toggle('open'); });

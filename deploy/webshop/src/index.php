@@ -50,6 +50,7 @@ function redeem_giftcode(string $user, string $code): array
         return [false, 'Tài khoản chưa tạo nhân vật trong game.'];
     }
     $pdo = db();
+    obtainable_ready();  // may build the item list: not inside the transaction below
     $pdo->beginTransaction();
     try {
         $st = $pdo->prepare("SELECT * FROM Project_Player34.Webshop_Giftcode WHERE Code = ? FOR UPDATE");
@@ -76,6 +77,12 @@ function redeem_giftcode(string $user, string $code): array
         $pdo->prepare("INSERT INTO Project_Player34.Webshop_Giftcode_Use (Code, UserName) VALUES (?, ?)")->execute([$code, $user]);
         $pdo->prepare("UPDATE Project_Player34.Webshop_Giftcode SET Used = Used + 1 WHERE Code = ?")->execute([$code]);
         $items = parse_code_items($gc['Items']);
+        foreach ($items as [$tid]) {
+            if (!is_obtainable((int) $tid)) {
+                $pdo->rollBack();
+                return [false, 'Giftcode này có vật phẩm không còn được phép gửi (ID ' . (int) $tid . '). Báo GM tạo mã khác.'];
+            }
+        }
         [$sent, $text] = send_items($user, $items, 'Giftcode ' . $code, 'Quà từ giftcode ' . $code . '.');
         if (!$sent) {
             $pdo->rollBack();

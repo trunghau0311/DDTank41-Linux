@@ -64,9 +64,9 @@ function create_giftcode(): array
         if (!$f) {
             continue;
         }
-        $item = get_item((int) $f[0]);
+        $item = get_sendable_item((int) $f[0]);
         if ($item === null) {
-            return [false, 'Không có vật phẩm ID ' . (int) $f[0] . '.'];
+            return [false, 'Vật phẩm ID ' . (int) $f[0] . ' không có trong game (không shop, phó bản, nhiệm vụ... nào có), không dùng được.'];
         }
         $count = clamp_count($item, (int) ($f[1] ?? 1));
         $str = max(0, min(15, (int) ($f[2] ?? 0)));
@@ -160,8 +160,30 @@ $options = [
     </table>
     <p class="msg" id="cfgMsg" hidden></p>
 </div>
+<div class="box">
+    <h2>Danh sách vật phẩm của webshop</h2>
+    <p class="hint">Webshop chỉ hiện và chỉ gửi vật phẩm có trong game: bán ở Shop / shop Guild, rơi ở phó bản, phần thưởng
+        nhiệm vụ, hộp quà, sự kiện, hoạt động, quà đăng nhập... Vật phẩm không có nguồn nào (đồ chưa hoàn thiện, của phiên bản khác)
+        có thể làm lỗi game nên bị ẩn. Sau khi sửa database game (thêm shop, phó bản...), bấm cập nhật.</p>
+    <p id="itemStats" class="hint"></p>
+    <button type="button" id="rebuildItems">Cập nhật danh sách vật phẩm</button>
+</div>
 <?php page_foot('
-var cfgMsg = document.getElementById("cfgMsg");
+var cfgMsg = document.getElementById("cfgMsg"), itemStats = document.getElementById("itemStats");
+function showStats() {
+    api("item_stats", {}, true).then(function (r) {
+        itemStats.textContent = r.error ? r.error : "Đang cho phép " + r.obtainable + " / " + r.total + " vật phẩm.";
+    });
+}
+showStats();
+document.getElementById("rebuildItems").onclick = function () {
+    var btn = this; btn.disabled = true;
+    api("rebuild_items", {}, true).then(function (r) {
+        btn.disabled = false;
+        say(cfgMsg, r.error || ("Đã cập nhật: " + r.count + " vật phẩm có trong game."), !r.error);
+        showStats();
+    });
+};
 api("options", {}, true).then(function (r) {
     if (r.error) { say(cfgMsg, r.error, false); return; }
     Object.keys(r.options).forEach(function (k) {

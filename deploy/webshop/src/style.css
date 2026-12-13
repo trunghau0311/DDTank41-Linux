@@ -85,3 +85,4 @@ table.mailItems input.n { width: 62px; padding: 3px 4px; }
 .filters { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; }
 .filters .chips { margin-bottom: 0; }
 .filters label.sort { margin: 0; }
+.details .src { color: #8ab4ff; font-size: 11px; margin-bottom: 2px; }

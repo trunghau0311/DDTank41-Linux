@@ -62,9 +62,9 @@ try {
         $items = [];
         $names = [];
         foreach ($wanted as $w) {
-            $item = get_item((int) ($w['id'] ?? 0));
+            $item = get_sendable_item((int) ($w['id'] ?? 0));
             if ($item === null) {
-                out(['error' => 'Không tìm thấy vật phẩm ID ' . (int) ($w['id'] ?? 0) . '.']);
+                out(['error' => 'Vật phẩm ID ' . (int) ($w['id'] ?? 0) . ' không có trong game, không gửi được.']);
             }
             $count = clamp_count($item, (int) ($w['count'] ?? 1));
             $str = in_array((int) $item['CategoryID'], EQUIP_CATS, true)
@@ -95,6 +95,16 @@ try {
             $d = rpc('SetGameOption', ['Name' => (string) ($in['name'] ?? ''), 'Value' => !empty($in['value'])]);
             out(['saved' => !empty($d['Saved']), 'reloaded' => !empty($d['Reloaded'])]);
 
+        case 'rebuild_items':
+            out(['count' => rebuild_obtainable()]);
+
+        case 'item_stats':
+            obtainable_ready();
+            out([
+                'obtainable' => (int) db()->query("SELECT COUNT(*) FROM Project_Player34.Webshop_Obtainable")->fetchColumn(),
+                'total' => (int) db()->query("SELECT COUNT(*) FROM Project_Game34.Shop_Goods")->fetchColumn(),
+            ]);
+
         case 'notices':
             out(['notices' => rpc('GetEdictums')]);
 
@@ -124,9 +134,9 @@ try {
             $to = trim((string) ($in['user'] ?? ''));
             $param = [];
             foreach (array_slice((array) ($in['items'] ?? []), 0, 5) as $it) {
-                $item = get_item((int) ($it['id'] ?? 0));
+                $item = get_sendable_item((int) ($it['id'] ?? 0));
                 if ($item === null) {
-                    out(['error' => 'Không có vật phẩm ID ' . (int) ($it['id'] ?? 0) . '.']);
+                    out(['error' => 'Vật phẩm ID ' . (int) ($it['id'] ?? 0) . ' không có trong game, không gửi được.']);
                 }
                 $n = fn(string $k, int $max) => max(0, min($max, (int) ($it[$k] ?? 0)));
                 // TemplateID,Count,ValidDays,Strengthen,Attack,Defend,Agility,Luck,IsBind
