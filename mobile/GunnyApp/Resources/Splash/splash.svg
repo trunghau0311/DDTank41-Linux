@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="456" height="456" viewBox="0 0 456 456">
+  <!-- a small tank: barrel, turret, body and wheels -->
+  <rect x="226" y="150" width="120" height="26" rx="10" fill="#FFCC4D" transform="rotate(-25 226 176)"/>
+  <circle cx="216" cy="206" r="56" fill="#E8A317"/>
+  <rect x="116" y="220" width="224" height="70" rx="30" fill="#FFCC4D"/>
+  <circle cx="156" cy="296" r="22" fill="#141A26" stroke="#FFCC4D" stroke-width="8"/>
+  <circle cx="228" cy="296" r="22" fill="#141A26" stroke="#FFCC4D" stroke-width="8"/>
+  <circle cx="300" cy="296" r="22" fill="#141A26" stroke="#FFCC4D" stroke-width="8"/>
+</svg>

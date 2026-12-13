@@ -28,6 +28,7 @@ COLLIDE="$(git ls-files | tr '[:upper:]' '[:lower:]' | sort | uniq -d)"
 mapfile -t FILES < <( { git diff --name-only --diff-filter=ACMR "$BASE"; git ls-files --others --exclude-standard; } \
   | sort -u | while IFS= read -r f; do
       [ -f "$f" ] || continue
+      case "$f" in mobile/*) continue ;; esac  # the phone app is not part of the server
       lower="$(printf '%s' "$f" | tr '[:upper:]' '[:lower:]')"
       if [ -n "$COLLIDE" ] && grep -qxF "$lower" <<<"$COLLIDE"; then continue; fi
       printf '%s\n' "$f"
