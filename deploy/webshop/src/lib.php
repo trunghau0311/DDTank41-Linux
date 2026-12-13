@@ -224,6 +224,18 @@ function rebuild_obtainable(): int
     } catch (PDOException $e) {
         error_log('webshop: Pve_Info skipped: ' . $e->getMessage());
     }
+    // Weapons: the strengthened copies of a weapon are other templates with the same name (mostly ID*10+1..4,
+    // 7204 -> 72041..72044); keep only the base weapon, the lowest ID of each name.
+    try {
+        foreach ($pdo->query("SELECT g.TemplateID FROM Project_Game34.Shop_Goods g
+                WHERE g.CategoryID IN (7, 27) AND EXISTS (SELECT 1 FROM Project_Game34.Shop_Goods b
+                    WHERE b.CategoryID = g.CategoryID AND TRIM(b.Name) = TRIM(g.Name) AND b.TemplateID < g.TemplateID)")
+                ->fetchAll(PDO::FETCH_COLUMN) as $id) {
+            unset($found[(int) $id]);
+        }
+    } catch (PDOException $e) {
+        error_log('webshop: weapon copies not filtered: ' . $e->getMessage());
+    }
     $pdo->beginTransaction();
     try {
         $pdo->exec("DELETE FROM Project_Player34.Webshop_Obtainable");
