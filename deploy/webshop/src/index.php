@@ -148,25 +148,58 @@ $limit = cfg()['daily_limit'];
     <h2>Vật phẩm</h2>
     <p class="hint">Miễn phí, gửi vào <b>thư trong game</b> của nhân vật bạn (vĩnh viễn).
         <?= $limit > 0 ? "Mỗi ngày nhận tối đa $limit lần." : '' ?></p>
-    <p class="msg" id="shopMsg" hidden></p>
+    <div class="cart" id="cartBox">
+        <div class="cartHead"><b>Giỏ quà <span id="cartN">0</span>/5</b> <span class="hint">– bấm <b>Chọn</b> ở vật phẩm để thêm, gửi chung 1 thư</span></div>
+        <div id="cartList" class="cartList"></div>
+        <button type="button" id="cartSend" disabled>Nhận tất cả</button>
+        <button type="button" class="link" id="cartClear">Xóa hết</button>
+        <p class="msg" id="shopMsg" hidden></p>
+    </div>
     <div id="shop"></div>
 </div>
 <?php
 page_foot('
-var shopMsg = document.getElementById("shopMsg");
+var shopMsg = document.getElementById("shopMsg"), cartList = document.getElementById("cartList");
+var cartSend = document.getElementById("cartSend"), cart = [];
+function drawCart() {
+    cartList.innerHTML = "";
+    if (!cart.length) cartList.appendChild(el("span", { class: "hint", text: "Chưa chọn vật phẩm nào." }));
+    cart.forEach(function (c, i) {
+        cartList.appendChild(el("div", { class: "cartItem", title: c.it.name }, [
+            icon(c.it, "small"),
+            el("div", {}, [el("div", { class: "name", text: c.it.name }),
+                el("div", { class: "tid", text: "x" + c.count + (c.str > 0 ? " · +" + c.str : "") })]),
+            el("button", { type: "button", class: "link", text: "✕", title: "Bỏ ra", onclick: function () { cart.splice(i, 1); drawCart(); } })]));
+    });
+    document.getElementById("cartN").textContent = cart.length;
+    cartSend.disabled = !cart.length;
+    cartSend.textContent = "Nhận tất cả (" + cart.length + " món)";
+}
+cartSend.onclick = function () {
+    cartSend.disabled = true;
+    api("claim", { items: cart.map(function (c) { return { id: c.it.id, count: c.count, str: c.str }; }) }, true).then(function (r) {
+        say(shopMsg, r.ok || r.error, !!r.ok);
+        if (r.ok) cart = [];
+        drawCart();
+    });
+};
+document.getElementById("cartClear").onclick = function () { cart = []; drawCart(); say(shopMsg, "", true); };
+drawCart();
 itemBrowser(document.getElementById("shop"), {
     cats: ' . json_encode($cats, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ',
     card: function (it) {
         var count = it.max > 1 ? el("input", { type: "number", value: 1, min: 1, max: it.max, title: "Số lượng (tối đa " + it.max + ")" }) : null;
-        var str = it.equip && APP.maxStr > 0 ? el("input", { type: "number", value: 0, min: 0, max: APP.maxStr, title: "Cường hóa" }) : null;
-        var btn = el("button", { type: "button", text: "Nhận" });
+        var str = it.equip && APP.maxStr > 0 ? el("input", { type: "number", value: 0, min: 0, max: APP.maxStr, title: "Cường hóa (tối đa " + APP.maxStr + ")" }) : null;
+        var btn = el("button", { type: "button", text: "Chọn" });
         btn.onclick = function () {
-            btn.disabled = true;
-            api("claim", { id: it.id, count: count ? +count.value : 1, str: str ? +str.value : 0 }, true).then(function (r) {
-                btn.disabled = false;
-                say(shopMsg, r.ok || r.error, !!r.ok);
-                if (r.ok) { btn.textContent = "Đã nhận ✓"; setTimeout(function () { btn.textContent = "Nhận"; }, 2000); }
-            });
+            var c = { it: it, count: Math.max(1, Math.min(it.max, count ? +count.value || 1 : 1)),
+                str: str ? Math.max(0, Math.min(APP.maxStr, +str.value || 0)) : 0 };
+            var same = cart.findIndex(function (x) { return x.it.id === it.id; });
+            if (same >= 0) cart[same] = c;
+            else if (cart.length >= 5) { say(shopMsg, "Giỏ đã đủ 5 món: nhận trước hoặc bỏ bớt.", false); return; }
+            else cart.push(c);
+            say(shopMsg, "Đã chọn " + it.name + ".", true);
+            drawCart();
         };
         return el("div", { class: "ctl" }, [
             count ? el("label", {}, ["SL ", count]) : null,

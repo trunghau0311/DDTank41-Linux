@@ -313,7 +313,7 @@ hoặc `docker compose up -d --build`.
 
 | Trang | Địa chỉ | Dùng cho |
 |---|---|---|
-| Webshop – tab **Người chơi** | `http://trunghau0311.ddns.net:16210/` | Đăng nhập bằng tài khoản game; duyệt vật phẩm theo loại (có hình) hoặc tìm theo tên/ID, nhận miễn phí vào thư của nhân vật mình; nhập giftcode |
+| Webshop – tab **Người chơi** | `http://trunghau0311.ddns.net:16210/` | Đăng nhập bằng tài khoản game; duyệt vật phẩm theo loại (có hình), giới tính (Nam/Nữ/Dùng chung) hoặc tìm theo tên/ID, xem chỉ số và mô tả; chọn tối đa 5 món vào giỏ rồi nhận chung 1 thư (miễn phí); nhập giftcode |
 | Webshop – tab **GM** | `http://trunghau0311.ddns.net:16210/admin.php` | Mật khẩu = `DDTANK_ADMIN_PASSWORD`. Đủ chức năng trang admin 16201: cấu hình server (bật/tắt tùy chọn game), gửi thư + tối đa 5 vật phẩm (số lượng, hạn, cường hóa, hợp thành, khóa) hoặc Xu/Vàng/Lễ kim cho bất kỳ người chơi, thông báo máy chủ; và tạo / xóa giftcode (bấm vật phẩm để thêm, không mất nội dung đã nhập) |
 
 - Vật phẩm gửi vào **thư trong game**, vĩnh viễn, không trừ xu. Người đang online nhận thư ngay.

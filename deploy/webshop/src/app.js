@@ -47,14 +47,41 @@ function icon(item, size) {
     return box;
 }
 
+/** Stats (Công, Thủ, ...), level needed and description of an item; a click shows the whole description. */
+function details(it) {
+    var stats = it.stats || {};
+    var box = el('div', { class: 'details' });
+    var keys = Object.keys(stats);
+    if (keys.length || it.level > 1) {
+        box.appendChild(el('div', { class: 'stats' }, keys.map(function (k) {
+            return el('span', { text: k + ' ' + stats[k] });
+        }).concat(it.level > 1 ? [el('span', { class: 'lv', text: 'Cấp ' + it.level })] : [])));
+    }
+    if (it.desc) {
+        var d = el('div', { class: 'desc', text: it.desc, title: 'Bấm để xem đầy đủ' });
+        d.addEventListener('click', function (e) { e.stopPropagation(); d.classList.toggle('open'); });
+        box.appendChild(d);
+    }
+    return box;
+}
+
 /**
  * Item browser in root. opts.cats: [{id, name, icon}]; opts.card(item): the controls under an item
  * (an element), or opts.onPick(item): the whole card is clickable.
  */
 function itemBrowser(root, opts) {
-    var state = { q: '', cat: 0, page: 1 };
+    var state = { q: '', cat: 0, sex: -1, page: 1 };
     var input = el('input', { type: 'search', placeholder: 'Tìm tên hoặc ID vật phẩm (vd. Cánh, Đá cường hóa, 11025)' });
     var chips = el('div', { class: 'chips' });
+    var sexes = el('div', { class: 'chips sexes' });
+    [[-1, 'Tất cả giới tính'], [1, '♂ Nam'], [2, '♀ Nữ'], [0, 'Dùng chung']].forEach(function (x) {
+        var b = el('button', { type: 'button', class: 'chip' + (x[0] === state.sex ? ' active' : ''), text: x[1], onclick: function () {
+            state.sex = x[0]; state.page = 1;
+            sexes.querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('active', c === b); });
+            load();
+        } });
+        sexes.appendChild(b);
+    });
     var info = el('div', { class: 'hint' });
     var grid = el('div', { class: 'grid' + (opts.onPick ? ' pick' : '') });
     var pager = el('div', { class: 'pager' });
@@ -90,8 +117,10 @@ function itemBrowser(root, opts) {
             if (r.error) { info.textContent = r.error; return; }
             info.textContent = 'Tìm thấy ' + r.total + ' vật phẩm' + (opts.onPick ? ' – bấm vào vật phẩm để thêm.' : '.');
             r.items.forEach(function (it) {
-                var card = el('div', { class: 'item', title: it.name + ' (ID ' + it.id + ')' }, [
-                    icon(it), el('div', { class: 'name', text: it.name }), el('div', { class: 'tid', text: 'ID ' + it.id })]);
+                var card = el('div', { class: 'item', title: it.name + ' (ID ' + it.id + ')' + (it.desc ? '\n\n' + it.desc : '') }, [
+                    icon(it), it.sex ? el('span', { class: 'sex s' + it.sex, text: it.sex === 1 ? '♂ Nam' : '♀ Nữ' }) : null,
+                    el('div', { class: 'name', text: it.name }), el('div', { class: 'tid', text: 'ID ' + it.id }),
+                    details(it)]);
                 if (opts.onPick) card.addEventListener('click', function () { opts.onPick(it); });
                 else card.appendChild(opts.card(it));
                 grid.appendChild(card);
@@ -106,6 +135,6 @@ function itemBrowser(root, opts) {
         });
     }
 
-    root.appendChild(el('div', { class: 'browser' }, [input, chips, info, grid, pager]));
+    root.appendChild(el('div', { class: 'browser' }, [input, sexes, chips, info, grid, pager]));
     load();
 }

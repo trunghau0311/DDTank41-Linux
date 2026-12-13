@@ -34,7 +34,7 @@ if ($user === null && !$isAdmin) {
 try {
     if ($action === 'search') {
         [$rows, $total] = search_items(trim((string) ($_GET['q'] ?? '')), (int) ($_GET['cat'] ?? 0),
-            max(1, (int) ($_GET['page'] ?? 1)));
+            max(1, (int) ($_GET['page'] ?? 1)), (int) ($_GET['sex'] ?? -1));
         out(['items' => array_map('item_json', $rows), 'total' => $total, 'perPage' => PER_PAGE]);
     }
 
@@ -49,27 +49,37 @@ try {
         if ($user === null) {
             out(['error' => 'Hãy đăng nhập tài khoản game.'], 401);
         }
-        $item = get_item((int) ($in['id'] ?? 0));
+        // up to 5 items in one mail: [{id, count, str}] (or one item as {id, count, str})
+        $wanted = isset($in['items']) ? array_slice((array) $in['items'], 0, 5) : [$in];
         $limit = cfg()['daily_limit'];
-        if ($item === null) {
-            out(['error' => 'Không tìm thấy vật phẩm.']);
-        }
         if (find_character($user) === null) {
             out(['error' => 'Tài khoản chưa tạo nhân vật trong game.']);
         }
         if ($limit > 0 && sends_today($user) >= $limit) {
             out(['error' => "Hôm nay bạn đã nhận đủ $limit lần. Quay lại vào ngày mai."]);
         }
-        $count = clamp_count($item, (int) ($in['count'] ?? 1));
-        $str = in_array((int) $item['CategoryID'], EQUIP_CATS, true)
-            ? max(0, min(cfg()['max_strengthen'], (int) ($in['str'] ?? 0))) : 0;
-        [$ok, $text] = send_items($user, [[(int) $item['TemplateID'], $count, $str]],
-            'Quà từ Webshop', 'Bạn nhận được ' . $item['Name'] . ' từ Webshop.');
+        $items = [];
+        $names = [];
+        foreach ($wanted as $w) {
+            $item = get_item((int) ($w['id'] ?? 0));
+            if ($item === null) {
+                out(['error' => 'Không tìm thấy vật phẩm ID ' . (int) ($w['id'] ?? 0) . '.']);
+            }
+            $count = clamp_count($item, (int) ($w['count'] ?? 1));
+            $str = in_array((int) $item['CategoryID'], EQUIP_CATS, true)
+                ? max(0, min(cfg()['max_strengthen'], (int) ($w['str'] ?? 0))) : 0;
+            $items[] = [(int) $item['TemplateID'], $count, $str];
+            $names[] = $item['Name'] . " x$count" . ($str > 0 ? " (+$str)" : '');
+        }
+        if (!$items) {
+            out(['error' => 'Chưa chọn vật phẩm nào.']);
+        }
+        [$ok, $text] = send_items($user, $items, 'Quà từ Webshop', 'Bạn nhận được: ' . implode(', ', $names) . '.');
         if (!$ok) {
             out(['error' => 'Gửi thất bại: ' . $text]);
         }
-        log_send($user, 'shop', $item['TemplateID'] . ':' . $count . ':' . $str . ' ' . $item['Name']);
-        out(['ok' => 'Đã gửi ' . $item['Name'] . " x$count" . ($str > 0 ? " (+$str)" : '') . ' vào thư trong game.']);
+        log_send($user, 'shop', implode(';', array_map(fn($i) => implode(':', $i), $items)) . ' ' . implode(', ', $names));
+        out(['ok' => 'Đã gửi vào thư trong game: ' . implode(', ', $names) . '.']);
     }
 
     if (!$isAdmin) {

@@ -65,3 +65,20 @@ table.options label { display: inline; margin: 0; }
 table.mailItems { margin-bottom: 10px; }
 table.mailItems input.n { width: 62px; padding: 3px 4px; }
 .notice { border: 1px solid #3a4562; border-radius: 6px; padding: 10px; margin-bottom: 10px; }
+/* item details, sex, cart */
+.item { position: relative; }
+.item .sex { position: absolute; top: 6px; right: 6px; font-size: 11px; padding: 0 5px; border-radius: 8px; }
+.item .sex.s1 { background: #2d5aa8; }
+.item .sex.s2 { background: #b0457d; }
+.details { font-size: 12px; margin: 4px 0; text-align: left; }
+.stats { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; margin-bottom: 4px; }
+.stats span { background: #2f3a57; border-radius: 4px; padding: 0 5px; color: #9fe39f; }
+.stats span.lv { color: #ffcc4d; }
+.desc { color: #aab3c8; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; white-space: pre-line; }
+.desc.open { display: block; }
+.chips.sexes .chip { padding: 3px 10px; }
+.cart { position: sticky; top: 46px; z-index: 6; background: #20283b; border: 1px solid #e8a317; border-radius: 8px; padding: 10px; margin-bottom: 12px; }
+.cartList { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.cartItem { display: flex; align-items: center; gap: 6px; background: #1d2433; border-radius: 6px; padding: 4px 6px; max-width: 220px; }
+.cartItem .name { font-weight: bold; font-size: 13px; }
+.cart #shopMsg { position: static; margin: 8px 0 0; }

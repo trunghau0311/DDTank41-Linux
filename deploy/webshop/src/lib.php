@@ -176,8 +176,8 @@ function categories(): array
     return $out;
 }
 
-/** Item search by name (and category), one page. Returns [rows, total]. */
-function search_items(string $q, int $cat, int $page): array
+/** Item search by name, category and sex (NeedSex: -1 all, 0 both, 1 male, 2 female), one page. Returns [rows, total]. */
+function search_items(string $q, int $cat, int $page, int $sex = -1): array
 {
     $where = ["Name IS NOT NULL", "Name <> ''"];
     $args = [];
@@ -195,12 +195,17 @@ function search_items(string $q, int $cat, int $page): array
         $where[] = "CategoryID = ?";
         $args[] = $cat;
     }
+    if ($sex >= 0 && $sex <= 2) {
+        $where[] = "NeedSex = ?";
+        $args[] = $sex;
+    }
     $w = implode(' AND ', $where);
     $st = db()->prepare("SELECT COUNT(*) FROM Project_Game34.Shop_Goods WHERE $w");
     $st->execute($args);
     $total = (int) $st->fetchColumn();
     $offset = max(0, ($page - 1) * PER_PAGE);
-    $st = db()->prepare("SELECT TemplateID, Name, CategoryID, Pic, NeedSex, MaxCount, Description
+    $st = db()->prepare("SELECT TemplateID, Name, CategoryID, Pic, NeedSex, MaxCount, Description,
+            Attack, Defence, Agility, Luck, NeedLevel, Property7
         FROM Project_Game34.Shop_Goods WHERE $w ORDER BY TemplateID LIMIT " . PER_PAGE . " OFFSET $offset");
     $st->execute($args);
     return [$st->fetchAll(), $total];
@@ -225,6 +230,16 @@ function item_json(array $it): array
         'max' => max(1, (int) $it['MaxCount']),
         'icon' => icon_url($it),
         'equip' => in_array((int) $it['CategoryID'], EQUIP_CATS, true),
+        'desc' => trim(strip_tags(str_replace(['<br>', '<br/>', '<br />', '\\n'], "\n", (string) ($it['Description'] ?? '')))),
+        // Property7 is the base damage of a weapon and the armour of a hat or cloth (GamePlayer.UpdateBaseAttack/Guard)
+        'stats' => array_filter([
+            'Công' => (int) ($it['Attack'] ?? 0), 'Thủ' => (int) ($it['Defence'] ?? 0),
+            'Nhanh' => (int) ($it['Agility'] ?? 0), 'May mắn' => (int) ($it['Luck'] ?? 0),
+            'Sát thương' => in_array((int) $it['CategoryID'], [7, 27], true) ? (int) ($it['Property7'] ?? 0) : 0,
+            'Hộ giáp' => in_array((int) $it['CategoryID'], [1, 5], true) ? (int) ($it['Property7'] ?? 0) : 0,
+        ]),
+        'level' => (int) ($it['NeedLevel'] ?? 0),
+        'sex' => (int) ($it['NeedSex'] ?? 0),
     ];
 }
 
