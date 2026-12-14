@@ -69,6 +69,21 @@ function ensure_tables(PDO $pdo): void
         UsedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (Code, UserName)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // GM events: every account may claim Items (SendMailByAdmin param) once between StartAt and EndAt.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS Project_Player34.Webshop_Event (
+        ID INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        Name VARCHAR(100) NOT NULL,
+        Items VARCHAR(4000) NOT NULL,
+        StartAt DATETIME NOT NULL,
+        EndAt DATETIME NULL,
+        CreatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS Project_Player34.Webshop_Event_Claim (
+        EventID INT NOT NULL,
+        UserName VARCHAR(200) NOT NULL,
+        ClaimedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (EventID, UserName)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     // Items that the game itself gives out (shops, drops, quests, boxes, events...): only these can be sent.
     $pdo->exec("CREATE TABLE IF NOT EXISTS Project_Player34.Webshop_Obtainable (
         TemplateID INT NOT NULL PRIMARY KEY,
@@ -188,6 +203,9 @@ const ITEM_SOURCES = [
     ['Hộp thời gian', 'SELECT TemplateID FROM Project_Game34.User_Box'],
     ['Hộp thời gian', 'SELECT TemplateID FROM Project_Game34.LoadUserBox'],
     ['Dung luyện', 'SELECT Reward FROM Project_Game34.Item_Fusion'],
+    // gems Lv4-5 and the S gems come only from upgrading a gem (each row: a gem and the one it upgrades to)
+    ['Nâng cấp châu báu', 'SELECT TemplateID FROM Project_Game34.Rune_Template'],
+    ['Nâng cấp châu báu', 'SELECT NextTemplateID FROM Project_Game34.Rune_Template'],
     ['Quà người chơi cũ', 'SELECT RewardItemID FROM Project_Game34.Old_Player_Award_Info'],
 ];
 
@@ -494,6 +512,46 @@ function sends_today(string $user): int
         WHERE UserName = ? AND Source = 'shop' AND CreatedAt >= ?");
     $st->execute([$user, date('Y-m-d 00:00:00')]);
     return (int) $st->fetchColumn();
+}
+
+/**
+ * GM items with their settings, [{id, count, days, str, atk, def, agi, luck, bind}], checked and clamped into
+ * SendMailByAdmin's param entries "TemplateID,Count,ValidDays,Strengthen,Attack,Defend,Agility,Luck,IsBind".
+ * Returns [error or null, entries]; at most $max items.
+ */
+function mail_items(array $items, int $max): array
+{
+    if (count($items) > $max) {
+        return ["Tối đa $max vật phẩm.", []];
+    }
+    $param = [];
+    foreach ($items as $it) {
+        $it = (array) $it;
+        $item = get_sendable_item((int) ($it['id'] ?? 0));
+        if ($item === null) {
+            return ['Vật phẩm ID ' . (int) ($it['id'] ?? 0) . ' không có trong game, không gửi được.', []];
+        }
+        $n = fn(string $k, int $top) => max(0, min($top, (int) ($it[$k] ?? 0)));
+        $param[] = implode(',', [(int) $item['TemplateID'], clamp_count($item, (int) ($it['count'] ?? 1)),
+            $n('days', 3650), $n('str', 15), $n('atk', 50), $n('def', 50), $n('agi', 50), $n('luck', 50),
+            empty($it['bind']) ? 'false' : 'true']);
+    }
+    return [null, $param];
+}
+
+/** Names of the items of a SendMailByAdmin param ("TemplateID,Count,ValidDays,Strengthen,...|..."). */
+function param_names(string $param): string
+{
+    $names = [];
+    foreach (array_filter(explode('|', $param)) as $entry) {
+        $f = explode(',', $entry);
+        $it = get_item((int) $f[0]);
+        $days = (int) ($f[2] ?? 0);
+        $str = (int) ($f[3] ?? 0);
+        $names[] = ($it ? $it['Name'] : '#' . (int) $f[0]) . ' x' . (int) ($f[1] ?? 1) . ($str > 0 ? " (+$str)" : '')
+            . ($days > 0 ? " ($days ngày)" : '');
+    }
+    return implode(', ', $names);
 }
 
 /** "TemplateID:Count:Strengthen;..." <-> list of [TemplateID, Count, Strengthen]. */

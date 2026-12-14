@@ -8,6 +8,11 @@ public static class MauiProgram
     {
         MauiAppBuilder builder = MauiApp.CreateBuilder();
         builder.UseMauiApp<App>();
+#if ANDROID
+        // phone keyboard only on the login page (Platforms/Android/GunnyWebView.cs)
+        builder.ConfigureMauiHandlers(h => h.AddHandler<WebView, GunnyWebViewHandler>());
+        GunnyWebView.SelfCheck();
+#endif
 
         // WebView for the game: JavaScript, storage and cookies (the website login), sound without a tap,
         // http pages, no page zoom or scrolling (the game is fitted to the screen by overlay.js).

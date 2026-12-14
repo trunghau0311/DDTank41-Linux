@@ -30,6 +30,44 @@ function api(action, data, post) {
     }, function () { return { error: 'Không kết nối được webshop.' }; });
 }
 
+/**
+ * Rows of attached items with their settings (count, days, strengthen, compose, bind) in tbody, for the GM's
+ * mail and event forms. max: most rows. Returns { add(item), read() -> [{id, count, days, str, atk, def, agi, luck, bind}] }.
+ */
+function itemTable(tbody, msg, max, emptyText) {
+    function num(v, top) { return el('input', { type: 'number', value: v, min: 0, max: top, class: 'n' }); }
+    function showEmpty() {
+        if (!tbody.querySelector('tr.it')) tbody.appendChild(el('tr', { class: 'empty' }, [el('td', { colspan: 11, class: 'hint', text: emptyText })]));
+    }
+    showEmpty();
+    return {
+        add: function (it) {
+            if (tbody.querySelectorAll('tr.it').length >= max) { say(msg, 'Tối đa ' + max + ' vật phẩm.', false); return; }
+            var empty = tbody.querySelector('.empty'); if (empty) empty.remove();
+            var f = { count: num(1, it.max), days: num(0, 3650), str: num(0, 15), atk: num(0, 50), def: num(0, 50), agi: num(0, 50), luck: num(0, 50) };
+            f.count.min = 1;
+            var bind = el('input', { type: 'checkbox' });
+            var tr = el('tr', { class: 'it' }, [
+                el('td', {}, [icon(it, 'small')]),
+                el('td', {}, [el('b', { text: it.name }), el('div', { class: 'tid', text: 'ID ' + it.id + ' · tối đa ' + it.max + '/xấp' })]),
+                el('td', {}, [f.count]), el('td', {}, [f.days]), el('td', {}, [f.str]), el('td', {}, [f.atk]),
+                el('td', {}, [f.def]), el('td', {}, [f.agi]), el('td', {}, [f.luck]), el('td', {}, [bind]),
+                el('td', {}, [el('button', { type: 'button', class: 'link', text: 'Xóa', onclick: function () { tr.remove(); showEmpty(); } })])]);
+            tr.read = function () {
+                var o = { id: it.id, bind: bind.checked };
+                Object.keys(f).forEach(function (k) { o[k] = +f[k].value || 0; });
+                return o;
+            };
+            tbody.appendChild(tr);
+            say(msg, 'Đã thêm ' + it.name + '.', true);
+        },
+        read: function () {
+            return Array.prototype.map.call(tbody.querySelectorAll('tr.it'), function (tr) { return tr.read(); });
+        },
+        clear: function () { tbody.querySelectorAll('tr.it').forEach(function (tr) { tr.remove(); }); showEmpty(); }
+    };
+}
+
 /** Shows a message in box (a .msg element), green when ok. */
 function say(box, text, ok) {
     box.textContent = text;

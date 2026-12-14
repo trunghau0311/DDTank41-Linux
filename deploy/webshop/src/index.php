@@ -33,6 +33,8 @@ try {
             exit;
         } elseif ($user !== null && $action === 'giftcode') {
             [$ok, $msg] = redeem_giftcode($user, strtoupper(trim((string) ($_POST['code'] ?? ''))));
+        } elseif ($user !== null && $action === 'event') {
+            [$ok, $msg] = claim_event($user, (int) ($_POST['id'] ?? 0));
         }
     }
 } catch (Throwable $e) {
@@ -99,6 +101,74 @@ function redeem_giftcode(string $user, string $code): array
     }
 }
 
+/** The events running now, each with Claimed = 1 when $user has taken its gift. */
+function active_events(string $user): array
+{
+    $now = date('Y-m-d H:i:s');
+    $st = db()->prepare("SELECT e.ID, e.Name, e.Items, e.EndAt,
+            EXISTS (SELECT 1 FROM Project_Player34.Webshop_Event_Claim c WHERE c.EventID = e.ID AND c.UserName = ?) AS Claimed
+        FROM Project_Player34.Webshop_Event e
+        WHERE e.StartAt <= ? AND (e.EndAt IS NULL OR e.EndAt > ?) ORDER BY e.StartAt, e.ID");
+    $st->execute([$user, $now, $now]);
+    return $st->fetchAll();
+}
+
+/** Sends the gift of a running event once per account (same checks as a giftcode). */
+function claim_event(string $user, int $id): array
+{
+    if (find_character($user) === null) {
+        return [false, 'Tài khoản chưa tạo nhân vật trong game.'];
+    }
+    $pdo = db();
+    obtainable_ready();  // may build the item list: not inside the transaction below
+    $pdo->beginTransaction();
+    try {
+        $now = date('Y-m-d H:i:s');
+        $st = $pdo->prepare("SELECT * FROM Project_Player34.Webshop_Event WHERE ID = ? AND StartAt <= ? AND (EndAt IS NULL OR EndAt > ?) FOR UPDATE");
+        $st->execute([$id, $now, $now]);
+        $ev = $st->fetch();
+        $error = null;
+        if (!$ev) {
+            $error = 'Sự kiện không tồn tại hoặc đã kết thúc.';
+        } else {
+            $st = $pdo->prepare("SELECT 1 FROM Project_Player34.Webshop_Event_Claim WHERE EventID = ? AND UserName = ?");
+            $st->execute([$id, $user]);
+            if ($st->fetchColumn()) {
+                $error = 'Bạn đã nhận quà sự kiện này rồi.';
+            }
+        }
+        foreach ($ev ? array_filter(explode('|', $ev['Items'])) : [] as $entry) {
+            if ($error === null && !is_obtainable((int) $entry)) {
+                $error = 'Sự kiện có vật phẩm không còn được phép gửi (ID ' . (int) $entry . '). Báo GM sửa sự kiện.';
+            }
+        }
+        if ($error !== null) {
+            $pdo->rollBack();
+            return [false, $error];
+        }
+        $pdo->prepare("INSERT INTO Project_Player34.Webshop_Event_Claim (EventID, UserName) VALUES (?, ?)")->execute([$id, $user]);
+        $res = admin_call('SendMailByAdmin', [
+            'title' => 'Sự kiện: ' . $ev['Name'],
+            'content' => 'Quà sự kiện ' . $ev['Name'] . '.',
+            'UserName' => $user,
+            'param' => $ev['Items'],
+        ]);
+        $text = $res === null ? 'Không kết nối được máy chủ game. Thử lại sau.' : trim(strip_tags($res));
+        if (mb_stripos($text, 'thành công') === false) {
+            $pdo->rollBack();
+            return [false, 'Gửi quà thất bại: ' . $text];
+        }
+        $pdo->commit();
+        log_send($user, 'event', $id . ' ' . $ev['Items']);
+        return [true, 'Đã nhận quà sự kiện "' . $ev['Name'] . '" vào thư trong game: ' . param_names($ev['Items'])];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
 page_head('Webshop Gunny', 'user');
 
 if ($user === null) {
@@ -122,9 +192,11 @@ if ($user === null) {
 
 $char = null;
 $cats = [];
+$events = [];
 try {
     $char = find_character($user);
     $cats = categories();
+    $events = active_events($user);
 } catch (Throwable $e) {
     error_log('webshop: ' . $e);
     $msg = 'Lỗi máy chủ, thử lại sau.';
@@ -141,6 +213,23 @@ $limit = cfg()['daily_limit'];
     </div>
 </div>
 <?php if ($msg) echo '<p class="msg ' . ($ok ? 'ok' : 'err') . '">' . h($msg) . '</p>'; ?>
+
+<?php if ($events): ?>
+<div class="box">
+    <h2>Sự kiện</h2>
+    <table>
+        <?php foreach ($events as $ev): ?>
+            <tr>
+                <td><b><?= h($ev['Name']) ?></b><div class="hint"><?= $ev['EndAt'] ? 'Đến ' . h($ev['EndAt']) : 'Không giới hạn thời gian' ?></div></td>
+                <td><?= h(param_names($ev['Items'])) ?></td>
+                <td><?php if ($ev['Claimed']): ?><span class="hint">Đã nhận</span><?php else: ?>
+                    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="event">
+                        <input type="hidden" name="id" value="<?= (int) $ev['ID'] ?>"><button>Nhận</button></form><?php endif; ?></td>
+            </tr>
+        <?php endforeach; ?>
+    </table>
+</div>
+<?php endif; ?>
 
 <div class="box">
     <form method="post" class="row">

@@ -1,4 +1,5 @@
 using System.Text;
+using Microsoft.Maui.Controls.Shapes;
 
 namespace GunnyApp;
 
@@ -9,6 +10,8 @@ namespace GunnyApp;
 public class GamePage : ContentPage
 {
     private readonly WebView web;
+    private readonly CheckBox keysBox;   // top-center switch of the on-screen keys
+    private bool clearHistory;           // drop the back list once the home page has loaded (after "Xóa lịch sử")
     private readonly IDispatcherTimer timer;
     private string? overlay;      // overlay.js
     private string? loadedUrl;    // the website address the WebView was opened with
@@ -21,7 +24,21 @@ public class GamePage : ContentPage
         Padding = 0;
 
         web = new WebView { BackgroundColor = Colors.Black };
-        web.Navigated += async (_, _) => await InjectAsync(force: true);
+        web.Navigated += async (_, _) =>
+        {
+#if ANDROID
+            if (web.Handler?.PlatformView is GunnyWebView view)
+            {
+                view.UpdateKeyboard();
+                if (clearHistory)
+                {
+                    clearHistory = false;
+                    view.ClearHistory();
+                }
+            }
+#endif
+            await InjectAsync(force: true);
+        };
 
         Button menu = new Button
         {
@@ -41,7 +58,39 @@ public class GamePage : ContentPage
         };
         menu.Clicked += async (_, _) => await ShowMenuAsync();
 
-        Content = new Grid { Children = { web, menu } };
+        keysBox = new CheckBox { Color = Colors.White, IsChecked = AppSettings.ShowControls, VerticalOptions = LayoutOptions.Center };
+        keysBox.CheckedChanged += async (_, e) =>
+        {
+            if (e.Value == AppSettings.ShowControls)
+            {
+                return;
+            }
+            AppSettings.ShowControls = e.Value;
+            await InjectAsync(force: true);
+        };
+        Label keysLabel = new Label { Text = "Phím bấm", TextColor = Colors.White, FontSize = 14, VerticalOptions = LayoutOptions.Center };
+        TapGestureRecognizer tap = new TapGestureRecognizer();
+        tap.Tapped += (_, _) => keysBox.IsChecked = !keysBox.IsChecked;  // the label toggles too
+        keysLabel.GestureRecognizers.Add(tap);
+        Border keysBar = new Border
+        {
+            StrokeShape = new RoundRectangle { CornerRadius = 16 },
+            Stroke = Color.FromRgba(255, 255, 255, 0.5),
+            StrokeThickness = 1,
+            BackgroundColor = Color.FromRgba(0, 0, 0, 0.45),
+            Padding = new Thickness(2, 0, 12, 0),
+            Margin = new Thickness(6),
+            HeightRequest = 36,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Start,
+            Content = new HorizontalStackLayout
+            {
+                keysBox,
+                keysLabel,
+            },
+        };
+
+        Content = new Grid { Children = { web, menu, keysBar } };
 
         // the keys are injected again when a page has none (pages loaded by the site's scripts, frames)
         timer = Dispatcher.CreateTimer();
@@ -52,6 +101,7 @@ public class GamePage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        keysBox.IsChecked = AppSettings.ShowControls;  // the settings page may have changed it
         if (!AppSettings.Configured)
         {
             await Navigation.PushAsync(new SettingsPage(firstRun: true));
@@ -93,13 +143,17 @@ public class GamePage : ContentPage
 
     private async Task ShowMenuAsync()
     {
-        const string settings = "Cài đặt", reload = "Tải lại game", home = "Về trang đăng nhập";
+        const string settings = "Cài đặt", reload = "Tải lại game", home = "Về trang đăng nhập", clear = "Xóa lịch sử";
         string keys = AppSettings.ShowControls ? "Ẩn phím bấm" : "Hiện phím bấm";
-        string? choice = await DisplayActionSheet("Gunny", "Đóng", null, keys, reload, home, settings);
+        string? choice = await DisplayActionSheet("Gunny Ver " + AppInfo.Current.VersionString, "Đóng", null,
+            keys, reload, home, clear, settings);
         if (choice == keys)
         {
-            AppSettings.ShowControls = !AppSettings.ShowControls;
-            await InjectAsync(force: true);
+            keysBox.IsChecked = !AppSettings.ShowControls;  // CheckedChanged saves it and updates the page
+        }
+        else if (choice == clear)
+        {
+            await ClearHistoryAsync();
         }
         else if (choice == reload)
         {
@@ -113,6 +167,35 @@ public class GamePage : ContentPage
         {
             await Navigation.PushAsync(new SettingsPage(firstRun: false));
         }
+    }
+
+    /// <summary>
+    /// Clears what the WebView kept of the website: back list, cache, cookies (the login), local storage and
+    /// typed form entries, then opens the login page again. The app's own settings are kept.
+    /// </summary>
+    private async Task ClearHistoryAsync()
+    {
+        if (!await DisplayAlert("Xóa lịch sử",
+            "Xóa lịch sử, bộ nhớ đệm và thông tin đăng nhập đã lưu của trang game? Bạn sẽ phải đăng nhập lại.",
+            "Xóa", "Hủy"))
+        {
+            return;
+        }
+#if ANDROID
+        if (web.Handler?.PlatformView is Android.Webkit.WebView view)
+        {
+            view.ClearCache(true);
+            view.ClearFormData();
+        }
+        Android.Webkit.CookieManager.Instance?.RemoveAllCookies(null);
+        Android.Webkit.CookieManager.Instance?.Flush();
+        Android.Webkit.WebStorage.Instance?.DeleteAllData();
+#elif IOS
+        await WebKit.WKWebsiteDataStore.DefaultDataStore.RemoveDataOfTypesAsync(
+            WebKit.WKWebsiteDataStore.AllWebsiteDataTypes, Foundation.NSDate.DistantPast);
+#endif
+        clearHistory = true;
+        OpenHome();
     }
 
     /// <summary>

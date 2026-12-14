@@ -1,3 +1,4 @@
+using Bussiness;
 using Game.Logic.AI;
 using Game.Logic.AI.Npc;
 using Game.Server.Managers;
@@ -101,8 +102,8 @@ namespace Game.Logic.Phy.Object
 					}
 				}
 			}
-			p.PlayerDetail.AddGold(gold);
-			p.PlayerDetail.AddMoney(money);
+			p.PlayerDetail.AddGold(GameProperties.MatchRate(gold, GameProperties.MatchGoldRate));
+			p.PlayerDetail.AddMoney(GameProperties.MatchRate(money, GameProperties.MatchMoneyRate));
 			p.PlayerDetail.AddGiftToken(gifttoken);
 		}
 

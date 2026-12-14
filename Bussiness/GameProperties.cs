@@ -290,6 +290,20 @@ namespace Bussiness
         [ConfigPropertyAttribute("TimeX2", "TimeX2", 2)]
         public static int TimeX2;
 
+        /// <summary>Multiplier of the Xu (money) a battle gives: end of a match, boxes shot, monsters killed, dungeon cards.</summary>
+        [ConfigPropertyAttribute("MatchMoneyRate", "MatchMoneyRate", 1)]
+        public static int MatchMoneyRate;
+
+        /// <summary>Multiplier of the Vàng (gold) a battle gives, in the same places as MatchMoneyRate.</summary>
+        [ConfigPropertyAttribute("MatchGoldRate", "MatchGoldRate", 1)]
+        public static int MatchGoldRate;
+
+        /// <summary>value times rate; a rate under 1 (missing or wrong setting) counts as 1.</summary>
+        public static int MatchRate(int value, int rate)
+        {
+            return value * Math.Max(1, rate);
+        }
+
         private static void Load(Type type)
         {
             using (ServiceBussiness sb = new ServiceBussiness())

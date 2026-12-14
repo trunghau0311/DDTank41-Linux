@@ -2223,6 +2223,8 @@ namespace Game.Logic
                         }
                     }
                 }
+                gold = GameProperties.MatchRate(gold, GameProperties.MatchGoldRate);
+                money = GameProperties.MatchRate(money, GameProperties.MatchMoneyRate);
                 player.PlayerDetail.AddGold(gold);
                 player.PlayerDetail.AddMoney(money);
                 player.PlayerDetail.LogAddMoney(AddMoneyType.Award, AddMoneyType.Award_TakeCard, player.PlayerDetail.PlayerCharacter.ID, money, player.PlayerDetail.PlayerCharacter.Money);

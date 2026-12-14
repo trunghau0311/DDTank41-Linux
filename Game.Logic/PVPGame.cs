@@ -485,6 +485,7 @@ namespace Game.Logic
                                 giftPVP = random.Next(GIFT_MIN_RATE_LOSE, GIFT_MAX_RATE_LOSE);
                             }
                         }
+                        moneyPVP = GameProperties.MatchRate(moneyPVP, GameProperties.MatchMoneyRate);
                         p.PlayerDetail.AddMoney(moneyPVP, igroneAll: false);
                         p.PlayerDetail.AddGiftToken(giftPVP);
                         string noticePVP = string.Format("Bạn nhận được {0} xu, {2} lễ kim & {1} exp khi chiến đấu.", new object[3]

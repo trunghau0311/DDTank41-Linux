@@ -35,6 +35,11 @@ try {
                 $created = true;
                 $_POST = [];  // created: empty form; on an error the form keeps what was typed
             }
+        } elseif ($isAdmin && $action === 'event_delete') {
+            $id = (int) ($_POST['id'] ?? 0);
+            db()->prepare("DELETE FROM Project_Player34.Webshop_Event_Claim WHERE EventID = ?")->execute([$id]);
+            db()->prepare("DELETE FROM Project_Player34.Webshop_Event WHERE ID = ?")->execute([$id]);
+            [$ok, $msg] = [true, "Đã xóa sự kiện #$id."];
         } elseif ($isAdmin && $action === 'delete') {
             $code = (string) ($_POST['code'] ?? '');
             db()->prepare("DELETE FROM Project_Player34.Webshop_Giftcode_Use WHERE Code = ?")->execute([$code]);
@@ -93,7 +98,7 @@ function create_giftcode(): array
 }
 
 $tab = (string) ($_GET['tab'] ?? 'config');
-$tabs = ['config' => 'Cấu hình server', 'mail' => 'Gửi thư / vật phẩm', 'notice' => 'Thông báo', 'giftcode' => 'Giftcode'];
+$tabs = ['config' => 'Cấu hình server', 'mail' => 'Gửi thư / vật phẩm', 'notice' => 'Thông báo', 'giftcode' => 'Giftcode', 'event' => 'Sự kiện'];
 if (!isset($tabs[$tab])) {
     $tab = 'config';
 }
@@ -161,6 +166,17 @@ $options = [
     <p class="msg" id="cfgMsg" hidden></p>
 </div>
 <div class="box">
+    <h2>Hệ số Xu / Vàng nhận từ trận đấu</h2>
+    <p class="hint">Nhân số Xu / Vàng nhận được khi đánh xong trận PVP, lật thẻ cuối phó bản, bắn hộp và hạ quái trong trận
+        (x1 = như gốc, tối đa x10). Có hiệu lực ngay; trận PVP đang đánh dở áp dụng từ trận sau.</p>
+    <div class="row">
+        <label>Xu x <input type="number" id="MatchMoneyRate" class="gameRate" min="1" max="10" value="1" disabled></label>
+        <label>Vàng x <input type="number" id="MatchGoldRate" class="gameRate" min="1" max="10" value="1" disabled></label>
+        <button type="button" id="rateSave" disabled>Lưu hệ số</button>
+    </div>
+    <p class="msg" id="rateMsg" hidden></p>
+</div>
+<div class="box">
     <h2>Danh sách vật phẩm của webshop</h2>
     <p class="hint">Webshop chỉ hiện và chỉ gửi vật phẩm có trong game: bán ở Shop / shop Guild, rơi ở phó bản, phần thưởng
         nhiệm vụ, hộp quà, sự kiện, hoạt động, quà đăng nhập... Vật phẩm không có nguồn nào (đồ chưa hoàn thiện, của phiên bản khác)
@@ -191,6 +207,25 @@ api("options", {}, true).then(function (r) {
         if (box) { box.checked = !!r.options[k]; box.disabled = false; }
     });
 });
+var rateBoxes = document.querySelectorAll(".gameRate"), rateSave = document.getElementById("rateSave"), rateMsg = document.getElementById("rateMsg");
+api("rates", {}, true).then(function (r) {
+    if (r.error) { say(rateMsg, r.error, false); return; }
+    rateBoxes.forEach(function (b) { if (r.rates[b.id]) b.value = r.rates[b.id]; b.disabled = false; });
+    rateSave.disabled = false;
+});
+rateSave.onclick = function () {
+    rateSave.disabled = true;
+    var jobs = Array.prototype.map.call(rateBoxes, function (b) {
+        return api("rate_set", { name: b.id, value: Math.max(1, Math.min(10, Math.round(+b.value || 1))) }, true);
+    });
+    Promise.all(jobs).then(function (rs) {
+        rateSave.disabled = false;
+        var bad = rs.filter(function (r) { return r.error || !r.saved; })[0];
+        if (bad) say(rateMsg, bad.error || "Lưu thất bại!", false);
+        else say(rateMsg, rs.every(function (r) { return r.reloaded; }) ? "Đã lưu và áp dụng cho máy chủ."
+            : "Đã lưu. Không kết nối được máy chủ trung tâm: áp dụng khi khởi động lại máy chủ game.", true);
+    });
+};
 document.querySelectorAll(".gameOption").forEach(function (box) {
     box.addEventListener("change", function () {
         var on = box.checked;
@@ -217,57 +252,36 @@ document.querySelectorAll(".gameOption").forEach(function (box) {
     <h3>Vật phẩm đính kèm (tối đa 5) – chọn ở danh sách bên dưới</h3>
     <table class="mailItems">
         <thead><tr><th></th><th>Vật phẩm</th><th>SL</th><th>Hạn (ngày, 0=vĩnh viễn)</th><th>Cường hóa</th><th>Công</th><th>Thủ</th><th>Nhanh</th><th>May mắn</th><th>Khóa</th><th></th></tr></thead>
-        <tbody id="mItems"><tr class="empty"><td colspan="11" class="hint">Chưa có vật phẩm: thư chỉ có chữ.</td></tr></tbody>
+        <tbody id="mItems"></tbody>
     </table>
     <button type="button" id="mSend">Gửi thư</button>
     <p class="msg" id="mMsg" hidden></p>
 </div>
 <div class="box">
-    <h2>Gửi Xu / Vàng / Lễ kim</h2>
+    <h2>Gửi Xu / Vàng / Lễ kim / Huân chương</h2>
     <div class="row">
         <label>Tài khoản / tên nhân vật <input id="gUser"></label>
         <label>Xu <input id="gMoney" type="number" min="0" value="0"></label>
         <label>Vàng <input id="gGold" type="number" min="0" value="0"></label>
         <label>Lễ kim <input id="gGift" type="number" min="0" value="0"></label>
+        <label>Huân chương <input id="gMedal" type="number" min="0" max="49995" value="0"></label>
         <button type="button" id="gSend">Gửi</button>
     </div>
     <p class="msg" id="gMsg" hidden></p>
 </div>
 <div class="box"><h2>Chọn vật phẩm</h2><div id="picker"></div></div>
 <?php page_foot('
-var mItems = document.getElementById("mItems"), mMsg = document.getElementById("mMsg"), gMsg = document.getElementById("gMsg");
-function num(v, max) { return el("input", { type: "number", value: v, min: 0, max: max, class: "n" }); }
-function addMailItem(it) {
-    var rows = mItems.querySelectorAll("tr.it");
-    if (rows.length >= 5) { say(mMsg, "Một thư chứa tối đa 5 vật phẩm.", false); return; }
-    var empty = mItems.querySelector(".empty"); if (empty) empty.remove();
-    var f = { count: num(1, it.max), days: num(0, 3650), str: num(0, 15), atk: num(0, 50), def: num(0, 50), agi: num(0, 50), luck: num(0, 50) };
-    f.count.min = 1;
-    var bind = el("input", { type: "checkbox" });
-    var tr = el("tr", { class: "it" }, [
-        el("td", {}, [icon(it, "small")]),
-        el("td", {}, [el("b", { text: it.name }), el("div", { class: "tid", text: "ID " + it.id + " · tối đa " + it.max + "/xấp" })]),
-        el("td", {}, [f.count]), el("td", {}, [f.days]), el("td", {}, [f.str]), el("td", {}, [f.atk]),
-        el("td", {}, [f.def]), el("td", {}, [f.agi]), el("td", {}, [f.luck]), el("td", {}, [bind]),
-        el("td", {}, [el("button", { type: "button", class: "link", text: "Xóa", onclick: function () { tr.remove(); } })])]);
-    tr.read = function () {
-        var o = { id: it.id, bind: bind.checked };
-        Object.keys(f).forEach(function (k) { o[k] = +f[k].value || 0; });
-        return o;
-    };
-    mItems.appendChild(tr);
-    say(mMsg, "Đã thêm " + it.name + ".", true);
-}
+var mMsg = document.getElementById("mMsg"), gMsg = document.getElementById("gMsg");
+var mailItems = itemTable(document.getElementById("mItems"), mMsg, 5, "Chưa có vật phẩm: thư chỉ có chữ.");
 document.getElementById("mCheck").onclick = function () {
     var out = document.getElementById("mPlayer");
     api("player", { user: document.getElementById("mUser").value }, true).then(function (r) {
         out.textContent = r.error ? r.error : "Nhân vật " + r.player.NickName + " (tài khoản " + r.player.UserName + ", ID " + r.player.UserID
-            + ", cấp " + r.player.Grade + ") · " + r.player.Money + " Xu · " + r.player.Gold + " Vàng · " + r.player.GiftToken + " Lễ kim";
+            + ", cấp " + r.player.Grade + ") · " + r.player.Money + " Xu · " + r.player.Gold + " Vàng · " + r.player.GiftToken + " Lễ kim · " + r.player.Medal + " Huân chương";
     });
 };
 document.getElementById("mSend").onclick = function () {
-    var btn = this, items = [];
-    mItems.querySelectorAll("tr.it").forEach(function (tr) { items.push(tr.read()); });
+    var btn = this, items = mailItems.read();
     btn.disabled = true;
     api("sendmail", { user: document.getElementById("mUser").value, title: document.getElementById("mTitle").value,
         content: document.getElementById("mContent").value, items: items }, true).then(function (r) {
@@ -279,12 +293,12 @@ document.getElementById("gSend").onclick = function () {
     var btn = this;
     btn.disabled = true;
     api("sendmoney", { user: document.getElementById("gUser").value, money: +document.getElementById("gMoney").value,
-        gold: +document.getElementById("gGold").value, gift: +document.getElementById("gGift").value }, true).then(function (r) {
+        gold: +document.getElementById("gGold").value, gift: +document.getElementById("gGift").value, medal: +document.getElementById("gMedal").value }, true).then(function (r) {
         btn.disabled = false;
         say(gMsg, r.ok || r.error, !!r.ok);
     });
 };
-itemBrowser(document.getElementById("picker"), { cats: ' . $catsJson . ', onPick: addMailItem });
+itemBrowser(document.getElementById("picker"), { cats: ' . $catsJson . ', onPick: mailItems.add });
 '); exit; endif; ?>
 
 <?php if ($tab === 'notice'): ?>
@@ -335,6 +349,73 @@ function load() {
 }
 document.getElementById("nAdd").onclick = function () { addBox({ ID: 0, BeginDate: day(), EndDate: day(1) }); };
 load();
+'); exit; endif; ?>
+
+<?php if ($tab === 'event'):
+    $events = [];
+    try {
+        $events = db()->query("SELECT e.*, (SELECT COUNT(*) FROM Project_Player34.Webshop_Event_Claim c WHERE c.EventID = e.ID) AS Claims
+            FROM Project_Player34.Webshop_Event e ORDER BY e.StartAt DESC, e.ID DESC")->fetchAll();
+    } catch (Throwable $e) {
+        error_log('webshop admin: ' . $e);
+        echo '<p class="msg err">Lỗi: ' . h($e->getMessage()) . '</p>';
+    }
+?>
+<div class="box">
+    <h2>Tạo sự kiện</h2>
+    <p class="hint">Trong thời gian sự kiện, người chơi vào webshop (tab Người chơi) bấm <b>Nhận</b> để nhận quà vào thư trong game.
+        Mỗi tài khoản nhận 1 lần. Quà nhiều hơn 5 món được chia thành nhiều thư.</p>
+    <label>Tên sự kiện <input id="eName" class="wide" maxlength="100" placeholder="Quà mừng khai trương"></label>
+    <div class="row">
+        <label>Bắt đầu <input type="datetime-local" id="eStart"></label>
+        <label>Kết thúc (để trống = không kết thúc) <input type="datetime-local" id="eEnd"></label>
+    </div>
+    <h3>Vật phẩm (tối đa 20) – chọn ở danh sách bên dưới</h3>
+    <table class="mailItems">
+        <thead><tr><th></th><th>Vật phẩm</th><th>SL</th><th>Hạn (ngày, 0=vĩnh viễn)</th><th>Cường hóa</th><th>Công</th><th>Thủ</th><th>Nhanh</th><th>May mắn</th><th>Khóa</th><th></th></tr></thead>
+        <tbody id="eItems"></tbody>
+    </table>
+    <button type="button" id="eCreate">Tạo sự kiện</button>
+    <p class="msg" id="eMsg" hidden></p>
+</div>
+<div class="box"><h2>Chọn vật phẩm</h2><div id="picker"></div></div>
+<div class="box">
+    <h2>Danh sách sự kiện</h2>
+    <table>
+        <tr><th>#</th><th>Tên</th><th>Vật phẩm</th><th>Thời gian</th><th>Đã nhận</th><th></th></tr>
+        <?php foreach ($events as $ev):
+            $now = time();
+            $state = strtotime($ev['StartAt']) > $now ? 'Chưa bắt đầu'
+                : ($ev['EndAt'] !== null && strtotime($ev['EndAt']) <= $now ? 'Đã kết thúc' : 'Đang diễn ra'); ?>
+            <tr>
+                <td><?= (int) $ev['ID'] ?></td>
+                <td><b><?= h($ev['Name']) ?></b><div class="hint"><?= h($state) ?></div></td>
+                <td><?= h(param_names($ev['Items'])) ?></td>
+                <td><?= h($ev['StartAt']) ?><br>→ <?= $ev['EndAt'] ? h($ev['EndAt']) : 'không kết thúc' ?></td>
+                <td><?= (int) $ev['Claims'] ?></td>
+                <td><form method="post" action="?tab=event" onsubmit="return confirm('Xóa sự kiện <?= h(addslashes($ev['Name'])) ?>?')"><?= csrf_field() ?>
+                    <input type="hidden" name="action" value="event_delete"><input type="hidden" name="id" value="<?= (int) $ev['ID'] ?>">
+                    <button class="link">Xóa</button></form></td>
+            </tr>
+        <?php endforeach; ?>
+    </table>
+</div>
+<?php page_foot('
+var eMsg = document.getElementById("eMsg");
+var eventItems = itemTable(document.getElementById("eItems"), eMsg, 20, "Chưa có vật phẩm: chọn ở danh sách bên dưới.");
+function localNow() { var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); }
+document.getElementById("eStart").value = localNow();
+document.getElementById("eCreate").onclick = function () {
+    var btn = this;
+    btn.disabled = true;
+    api("event_create", { name: document.getElementById("eName").value, start: document.getElementById("eStart").value,
+        end: document.getElementById("eEnd").value, items: eventItems.read() }, true).then(function (r) {
+        btn.disabled = false;
+        say(eMsg, r.ok || r.error, !!r.ok);
+        if (r.ok) setTimeout(function () { location.href = "?tab=event"; }, 800);
+    });
+};
+itemBrowser(document.getElementById("picker"), { cats: ' . $catsJson . ', onPick: eventItems.add });
 '); exit; endif; ?>
 
 <div class="box">

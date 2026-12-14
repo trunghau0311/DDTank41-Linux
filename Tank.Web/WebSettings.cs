@@ -64,7 +64,7 @@ namespace Tank.Web
                     ? (cache.Trim().Length == 0 ? "" : ResolvePath(cache.Trim()))
                     : ResolvePath("../../../../resource-cache"),
                 Ruffle = !string.Equals(Get("Web.Ruffle", "true"), "false", StringComparison.OrdinalIgnoreCase),
-                RuffleUrl = Get("Web.RuffleUrl", "https://unpkg.com/@ruffle-rs/ruffle@0.7.1/ruffle.js"),
+                RuffleUrl = Get("Web.RuffleUrl", "https://unpkg.com/@ruffle-rs/ruffle@0.8.0/ruffle.js"),
                 SocketHost = Get("Web.SocketHost", "127.0.0.1"),
                 SocketTarget = Get("Web.SocketTarget", "127.0.0.1"),
                 SocketPorts = Get("Web.SocketPorts", "9500").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(p => int.Parse(p.Trim())).ToArray()

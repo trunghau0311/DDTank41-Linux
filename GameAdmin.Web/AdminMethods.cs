@@ -318,21 +318,67 @@ namespace GameAdmin.Web
             {
                 saved = business.UpdateServerPropertyByKey(Name, Value.ToString());
             }
-            bool reloaded = false;
             if (saved)
             {
                 log.InfoFormat("Game option {0} = {1}", Name, Value);
-                try
-                {
-                    using CenterServiceClient center = new CenterServiceClient();
-                    reloaded = center.Reload(eReloadType.gameproperties.ToString());
-                }
-                catch (Exception e)
-                {
-                    log.Warn("Reloading the game options on the servers failed", e);
-                }
             }
-            return new { Saved = saved, Reloaded = reloaded };
+            return new { Saved = saved, Reloaded = saved && ReloadGameProperties() };
+        }
+
+        /// <summary>Asks the center server to make every server re-read Server_Config; false when it could not be reached.</summary>
+        private static bool ReloadGameProperties()
+        {
+            try
+            {
+                using CenterServiceClient center = new CenterServiceClient();
+                return center.Reload(eReloadType.gameproperties.ToString());
+            }
+            catch (Exception e)
+            {
+                log.Warn("Reloading the game options on the servers failed", e);
+                return false;
+            }
+        }
+
+        /// <summary>The whole-number Server_Config settings the webshop GM page can set: Xu and Vàng multipliers of battles.</summary>
+        private static readonly string[] GameRates =
+        {
+            nameof(GameProperties.MatchMoneyRate),
+            nameof(GameProperties.MatchGoldRate),
+        };
+
+        public const int MaxGameRate = 10;
+
+        /// <summary>The current value of each multiplier (1 when missing from Server_Config).</summary>
+        public static Dictionary<string, int> GetGameRates()
+        {
+            Dictionary<string, int> rates = new Dictionary<string, int>();
+            using ServiceBussiness business = new ServiceBussiness();
+            foreach (string name in GameRates)
+            {
+                ServerProperty property = business.GetServerPropertyByKey(name);
+                rates[name] = property != null && int.TryParse(property.Value, out int value) ? Math.Clamp(value, 1, MaxGameRate) : 1;
+            }
+            return rates;
+        }
+
+        /// <summary>Saves one multiplier (1 to MaxGameRate), then reloads the servers like SetGameOption.</summary>
+        public static object SetGameRate(string Name, int Value)
+        {
+            if (Array.IndexOf(GameRates, Name) < 0 || Value < 1 || Value > MaxGameRate)
+            {
+                return new { Saved = false, Reloaded = false };
+            }
+            bool saved;
+            using (ServiceBussiness business = new ServiceBussiness())
+            {
+                saved = business.UpdateServerPropertyByKey(Name, Value.ToString());
+            }
+            if (saved)
+            {
+                log.InfoFormat("Game rate {0} = {1}", Name, Value);
+            }
+            return new { Saved = saved, Reloaded = saved && ReloadGameProperties() };
         }
 
         /// <summary>The server notices (Edictum_List) for the "Thông báo" page (Admin/notice.aspx).</summary>

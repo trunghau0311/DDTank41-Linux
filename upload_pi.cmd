@@ -2,8 +2,9 @@
 chcp 65001 >nul
 rem Build tren PC, upload len Raspberry Pi, roi khoi dong lai server va xem tien do.
 rem Can: Git for Windows (Git Bash), .NET SDK va PuTTY (plink, pscp).
-rem Doi IP / user / mat khau SSH cua Pi: sua 3 dong duoi (de trong PI_PASS thi se hoi mat khau).
-set PI_HOST=192.168.70.230
+rem Doi dia chi / cong SSH / user / mat khau cua Pi: sua 4 dong duoi (cong 99 tren router NAT vao cong 22 cua Pi) (de trong PI_PASS thi se hoi mat khau).
+set PI_HOST=trunghau0311.ddns.net
+set PI_PORT=99
 set PI_USER=pi
 set PI_PASS=123456
 

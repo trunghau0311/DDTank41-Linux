@@ -4,11 +4,12 @@
 # package them into the Docker image (deploy/docker/Dockerfile.prebuilt) and restart the server.
 # Run from Windows with upload_pi.cmd (needs Git for Windows, the .NET SDK and PuTTY: plink, pscp).
 #
-#   PI_HOST, PI_USER, PI_DIR, PI_RID can be set in the environment to override the defaults below.
+#   PI_HOST, PI_USER, PI_PORT, PI_DIR, PI_RID can be set in the environment to override the defaults below.
 set -euo pipefail
 
 PI_HOST="${PI_HOST:-192.168.70.230}"
 PI_USER="${PI_USER:-pi}"
+PI_PORT="${PI_PORT:-22}"
 PI_DIR="${PI_DIR:-DDTank41-Linux}"            # relative to the Pi user's home folder
 PI_RID="${PI_RID:-linux-arm64}"               # Raspberry Pi 4/5 with a 64-bit OS
 SERVICES="Center.Service Fighting.Service Road.Service Tank.Web GameAdmin.Web"
@@ -119,6 +120,6 @@ else
   read -r -s -p "Mat khau SSH cua ${PI_USER}@${PI_HOST}: " PW; echo
 fi
 echo "=== Dang upload ( $(du -h "$STAGE/upload.tar" | cut -f1) )... ==="
-"$PSCP" -pw "$PW" "$STAGE/upload.tar" "${PI_USER}@${PI_HOST}:/tmp/ddtank-upload.tar"
-"$PSCP" -pw "$PW" -q "$STAGE/build-on-pi.sh" "${PI_USER}@${PI_HOST}:/tmp/ddtank-build.sh"
-"$PLINK" -t -no-antispoof -pw "$PW" "${PI_USER}@${PI_HOST}" "sed -i 's/\r\$//' /tmp/ddtank-build.sh; bash /tmp/ddtank-build.sh; rc=\$?; rm -f /tmp/ddtank-build.sh; exit \$rc"
+"$PSCP" -P "$PI_PORT" -pw "$PW" "$STAGE/upload.tar" "${PI_USER}@${PI_HOST}:/tmp/ddtank-upload.tar"
+"$PSCP" -P "$PI_PORT" -pw "$PW" -q "$STAGE/build-on-pi.sh" "${PI_USER}@${PI_HOST}:/tmp/ddtank-build.sh"
+"$PLINK" -P "$PI_PORT" -t -no-antispoof -pw "$PW" "${PI_USER}@${PI_HOST}" "sed -i 's/\r\$//' /tmp/ddtank-build.sh; bash /tmp/ddtank-build.sh; rc=\$?; rm -f /tmp/ddtank-build.sh; exit \$rc"

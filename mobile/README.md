@@ -21,7 +21,9 @@ App mở trang web Gunny trong một WebView. Game chạy bằng Ruffle (giả l
 | 1 – 8 | 1 – 8 | vật phẩm / buff |
 
   Giữ nút thì phím tự lặp như bàn phím thật. Bấm được nhiều nút cùng lúc.
-- **Menu ⚙:** Ẩn/hiện phím, Tải lại game, Về trang đăng nhập, Cài đặt. Trên Android, nút Back cũng mở menu này.
+- **Ô tích "Phím bấm"** ở giữa phía trên màn hình: bật/tắt nhanh phím bấm.
+- **Menu ⚙:** Ẩn/hiện phím, Tải lại game, Về trang đăng nhập, Xóa lịch sử, Cài đặt. Trên Android, nút Back cũng mở menu này.
+  *Xóa lịch sử* xóa lịch sử, bộ nhớ đệm, cookie (thông tin đăng nhập) và dữ liệu web, rồi mở lại trang đăng nhập. Cài đặt của app vẫn được giữ.
 
 Code nằm trong thư mục `GunnyApp/`. Đây là project .NET MAUI (.NET 10), một project cho cả hai nền tảng. Phím bấm và phần co khung game nằm trong `Resources/Raw/overlay.js`.
 
@@ -66,5 +68,5 @@ Về chữ ký app trên iPhone:
 ## Lưu ý
 
 - Server phải bật Ruffle. Đây là mặc định (`Web.Ruffle=true`). Game qua Ruffle kết nối bằng WebSocket qua cổng 16200, nên chỉ cần NAT cổng **16200** là chơi được bằng app.
-- Ô chat trong game: chạm vào ô chữ thì Ruffle tự mở bàn phím của điện thoại.
+- Bàn phím điện thoại (Android) chỉ hiện ở trang đăng nhập (`index.htm`). Vào game (`loading.htm`) thì bàn phím bị chặn, nên cũng không gõ chat trong game bằng app được.
 - Nếu bấm phím mà game không nhận, hãy chạm vào khung game một lần. Game cần được chọn (có focus) thì mới nhận phím.

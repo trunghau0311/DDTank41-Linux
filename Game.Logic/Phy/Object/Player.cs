@@ -2529,6 +2529,8 @@ namespace Game.Logic.Phy.Object
                                         PlayerDetail.AddTemplate(info, eBageType.TempBag, info.Count, eGameView.dungeonTypeGet);
                                     }
                                 }
+                                gold = GameProperties.MatchRate(gold, GameProperties.MatchGoldRate);
+                                money = GameProperties.MatchRate(money, GameProperties.MatchMoneyRate);
                                 PlayerDetail.AddGold(gold);
                                 PlayerDetail.AddMoney(money, igroneAll: false);
                                 PlayerDetail.LogAddMoney(AddMoneyType.Game, AddMoneyType.Game_Shoot, PlayerDetail.PlayerCharacter.ID, money, PlayerDetail.PlayerCharacter.Money);

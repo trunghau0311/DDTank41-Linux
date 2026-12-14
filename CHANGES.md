@@ -24,6 +24,9 @@ once.
 | `SkipCheckCode` | The anti-bot captcha ("pick the number") never shows. It used to appear now and then when starting a ranked match, moving items into the store or disbanding a guild. | off |
 | `BotMatchIgnoreAimTime` | In matches against bots, the time spent aiming does not delay your next turn (bots never paid it). | off |
 
+`MatchMoneyRate` and `MatchGoldRate` (x1 to x10, default x1, set on the webshop's GM page, **Cấu hình server**) multiply
+the Xu and Vàng a battle gives: the end of a PVP match, dungeon cards, boxes shot and monsters killed in a battle.
+
 ### Accounts and new characters
 
 - **Sign up with a username and a password only:** "Đăng ký nhanh" on the login page no longer asks for an

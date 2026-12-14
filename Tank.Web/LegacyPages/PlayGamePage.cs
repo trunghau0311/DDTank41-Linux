@@ -85,7 +85,8 @@ namespace Tank.Web.LegacyPages
             {
                 // deviceFontRenderer "canvas": text in device fonts (most of the UI) is drawn with the browser's
                 // fonts; Ruffle's built-in fallback font has no Vietnamese stacked diacritics (ắ, ầ, ậ...).
-                extra = "<script>window.RufflePlayer = window.RufflePlayer || {}; window.RufflePlayer.config = { allowScriptAccess: true, autoplay: \"on\", unmuteOverlay: \"hidden\", logLevel: \"info\", deviceFontRenderer: \"canvas\", socketProxy: " + SocketProxy.RuffleConfig(WebSettings.Current) + " };</script>"
+                // quality "low" on phones: no anti-aliasing, the AS3 game is too heavy for them under Ruffle.
+                extra = "<script>window.RufflePlayer = window.RufflePlayer || {}; window.RufflePlayer.config = { allowScriptAccess: true, autoplay: \"on\", unmuteOverlay: \"hidden\", logLevel: \"warn\", quality: (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? \"low\" : \"high\"), deviceFontRenderer: \"canvas\", socketProxy: " + SocketProxy.RuffleConfig(WebSettings.Current) + " };</script>"
                     + "<script src=\"" + WebUtility.HtmlEncode(WebSettings.Current.RuffleUrl) + "\"></script>" + extra;
             }
             html = html.Replace("</body>", extra + "</body>");

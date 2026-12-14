@@ -314,7 +314,7 @@ hoặc `docker compose up -d --build`.
 | Trang | Địa chỉ | Dùng cho |
 |---|---|---|
 | Webshop – tab **Người chơi** | `http://trunghau0311.ddns.net:16210/` | Đăng nhập bằng tài khoản game; duyệt vật phẩm theo loại (có hình), giới tính (Nam/Nữ/Dùng chung) hoặc tìm theo tên/ID, xem chỉ số và mô tả; chọn tối đa 5 món vào giỏ rồi nhận chung 1 thư (miễn phí); nhập giftcode |
-| Webshop – tab **GM** | `http://trunghau0311.ddns.net:16210/admin.php` | Mật khẩu = `DDTANK_ADMIN_PASSWORD`. Đủ chức năng trang admin 16201: cấu hình server (bật/tắt tùy chọn game), gửi thư + tối đa 5 vật phẩm (số lượng, hạn, cường hóa, hợp thành, khóa) hoặc Xu/Vàng/Lễ kim cho bất kỳ người chơi, thông báo máy chủ; và tạo / xóa giftcode (bấm vật phẩm để thêm, không mất nội dung đã nhập) |
+| Webshop – tab **GM** | `http://trunghau0311.ddns.net:16210/admin.php` | Mật khẩu = `DDTANK_ADMIN_PASSWORD`. Đủ chức năng trang admin 16201: cấu hình server (bật/tắt tùy chọn game), gửi thư + tối đa 5 vật phẩm (số lượng, hạn, cường hóa, hợp thành, khóa) hoặc Xu/Vàng/Lễ kim/Huân chương cho bất kỳ người chơi, thông báo máy chủ; hệ số Xu/Vàng nhận từ trận đấu (x1–x10); tạo / xóa giftcode (bấm vật phẩm để thêm, không mất nội dung đã nhập); tạo / xóa **sự kiện** (tên, thời gian, tối đa 20 vật phẩm với đủ thông số từng món; người chơi bấm *Nhận* ở tab Người chơi, mỗi tài khoản 1 lần) |
 
 - Vật phẩm gửi vào **thư trong game**, vĩnh viễn, không trừ xu. Người đang online nhận thư ngay.
 - Hình vật phẩm lấy từ chính server game (cổng 16200), **không cần NAT thêm cổng CDN**.

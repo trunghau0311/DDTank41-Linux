@@ -124,7 +124,7 @@ try {
 
         case 'player':
             $name = trim((string) ($in['user'] ?? ''));
-            $st = db()->prepare("SELECT UserID, UserName, NickName, Grade, Money, Gold, GiftToken FROM Project_Player34.Sys_Users_Detail
+            $st = db()->prepare("SELECT UserID, UserName, NickName, Grade, Money, Gold, GiftToken, Medal FROM Project_Player34.Sys_Users_Detail
                 WHERE (UserName = ? OR NickName = ? OR UserID = ?) AND IsExist = 1 LIMIT 1");
             $st->execute([$name, $name, ctype_digit($name) ? (int) $name : -1]);
             $p = $st->fetch();
@@ -132,17 +132,9 @@ try {
 
         case 'sendmail':
             $to = trim((string) ($in['user'] ?? ''));
-            $param = [];
-            foreach (array_slice((array) ($in['items'] ?? []), 0, 5) as $it) {
-                $item = get_sendable_item((int) ($it['id'] ?? 0));
-                if ($item === null) {
-                    out(['error' => 'Vật phẩm ID ' . (int) ($it['id'] ?? 0) . ' không có trong game, không gửi được.']);
-                }
-                $n = fn(string $k, int $max) => max(0, min($max, (int) ($it[$k] ?? 0)));
-                // TemplateID,Count,ValidDays,Strengthen,Attack,Defend,Agility,Luck,IsBind
-                $param[] = implode(',', [(int) $item['TemplateID'], clamp_count($item, (int) ($it['count'] ?? 1)),
-                    $n('days', 3650), $n('str', 15), $n('atk', 50), $n('def', 50), $n('agi', 50), $n('luck', 50),
-                    empty($it['bind']) ? 'false' : 'true']);
+            [$error, $param] = mail_items((array) ($in['items'] ?? []), 5);
+            if ($error !== null) {
+                out(['error' => $error]);
             }
             if ($to === '') {
                 out(['error' => 'Hãy nhập tài khoản hoặc tên nhân vật.']);
@@ -159,21 +151,73 @@ try {
             }
             out($ok ? ['ok' => $text] : ['error' => $text]);
 
+        case 'rates':
+            out(['rates' => rpc('GetGameRates')]);
+
+        case 'rate_set':
+            $d = rpc('SetGameRate', ['Name' => (string) ($in['name'] ?? ''), 'Value' => (int) ($in['value'] ?? 1)]);
+            out(['saved' => !empty($d['Saved']), 'reloaded' => !empty($d['Reloaded'])]);
+
+        case 'event_create':
+            $name = trim((string) ($in['name'] ?? ''));
+            $start = strtotime((string) ($in['start'] ?? '')) ?: time();
+            $end = trim((string) ($in['end'] ?? '')) !== '' ? strtotime((string) $in['end']) : null;
+            if ($name === '' || mb_strlen($name) > 100) {
+                out(['error' => 'Hãy nhập tên sự kiện (tối đa 100 ký tự).']);
+            }
+            if ($end === false || ($end !== null && $end <= $start)) {
+                out(['error' => 'Thời gian kết thúc phải sau thời gian bắt đầu.']);
+            }
+            [$error, $param] = mail_items((array) ($in['items'] ?? []), 20);
+            if ($error === null && !$param) {
+                $error = 'Hãy chọn ít nhất 1 vật phẩm.';
+            }
+            if ($error !== null) {
+                out(['error' => $error]);
+            }
+            db()->prepare("INSERT INTO Project_Player34.Webshop_Event (Name, Items, StartAt, EndAt) VALUES (?, ?, ?, ?)")
+                ->execute([$name, implode('|', $param), date('Y-m-d H:i:s', $start), $end === null ? null : date('Y-m-d H:i:s', $end)]);
+            out(['ok' => "Đã tạo sự kiện \"$name\": " . param_names(implode('|', $param))]);
+
         case 'sendmoney':
             $to = trim((string) ($in['user'] ?? ''));
             $gold = max(0, (int) ($in['gold'] ?? 0));
             $money = max(0, (int) ($in['money'] ?? 0));
             $gift = max(0, (int) ($in['gift'] ?? 0));
-            if ($to === '' || $gold + $money + $gift === 0) {
-                out(['error' => 'Hãy nhập tài khoản và số Xu / Vàng / Lễ kim.']);
+            // Huân chương is item 11408 in the prop bag (GamePlayer.AddMedal), not a mail field: sent as up to
+            // 5 locked, permanent stacks of 9999 in a second mail
+            $medal = max(0, min(5 * 9999, (int) ($in['medal'] ?? 0)));
+            if ($to === '' || $gold + $money + $gift + $medal === 0) {
+                out(['error' => 'Hãy nhập tài khoản và số Xu / Vàng / Lễ kim / Huân chương.']);
             }
-            $text = trim(strip_tags(str_replace('<br />', "\n", (string) rpc('SendMoney',
-                ['UserName' => $to, 'Gold' => $gold, 'Money' => $money, 'GiftToken' => $gift]))));
-            $ok = mb_stripos($text, 'thành công') !== false;
-            if ($ok) {
+            $done = [];
+            if ($gold + $money + $gift > 0) {
+                $text = trim(strip_tags(str_replace('<br />', "\n", (string) rpc('SendMoney',
+                    ['UserName' => $to, 'Gold' => $gold, 'Money' => $money, 'GiftToken' => $gift]))));
+                if (mb_stripos($text, 'thành công') === false) {
+                    out(['error' => $text]);
+                }
                 log_send($to, 'gm', "money $money gold $gold gift $gift");
+                $done[] = preg_replace('/\s*\n\s*/', ' ', $text);
             }
-            out($ok ? ['ok' => preg_replace('/\s*\n\s*/', ' ', $text)] : ['error' => $text]);
+            if ($medal > 0) {
+                $param = [];
+                for ($left = $medal; $left > 0; $left -= 9999) {
+                    $param[] = '11408,' . min(9999, $left) . ',0,0,0,0,0,0,true';
+                }
+                $text = trim(strip_tags(str_replace('<br />', "\n", (string) rpc('SendMailByAdmin', [
+                    'title' => 'Huân chương',
+                    'content' => "Bạn nhận được $medal Huân chương.",
+                    'UserName' => $to,
+                    'param' => implode('|', $param),
+                ]))));
+                if (mb_stripos($text, 'thành công') === false) {
+                    out(['error' => ($done ? implode(' ', $done) . ' Nhưng gửi Huân chương thất bại: ' : '') . $text]);
+                }
+                log_send($to, 'gm', "medal $medal");
+                $done[] = "Đã gửi $medal Huân chương.";
+            }
+            out(['ok' => implode(' ', $done)]);
     }
     out(['error' => 'Không có chức năng ' . $action . '.'], 404);
 } catch (Throwable $e) {
