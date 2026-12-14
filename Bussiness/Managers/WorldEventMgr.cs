@@ -1,4 +1,4 @@
-using log4net;
+﻿using log4net;
 using SqlDataProvider.Data;
 using System;
 using System.Collections.Generic;
@@ -123,9 +123,11 @@ namespace Bussiness.Managers
 					builder.Append("5、" + mail.Annex5Name + "x" + info2.Count + ";");
 					builder2.Append("5、" + mail.Annex5Name + "x" + info2.Count + ";");
 				}
-				mail.AnnexRemark = builder.ToString();
+				// SP_Mail_Send takes at most 200 characters here: 5 long item names went over and the mail was refused
+				string remark = builder.ToString();
+				mail.AnnexRemark = remark.Length > 200 ? remark.Substring(0, 200) : remark;
 				mail.Content = mail.Content ?? builder2.ToString();
-				flag = bussiness.SendMail(mail);
+				flag = bussiness.SendMail(mail) && (i == 0 || flag);   // false if any of the mails failed
 			}
 			return flag;
         }

@@ -50,8 +50,9 @@ try {
         if ($user === null) {
             out(['error' => 'Hãy đăng nhập tài khoản game.'], 401);
         }
-        // up to 5 items in one mail: [{id, count, str}] (or one item as {id, count, str})
-        $wanted = isset($in['items']) ? array_slice((array) $in['items'], 0, 5) : [$in];
+        // up to CART_MAX stacks [{id, count, str}] (or one item as {id, count, str}); the same item may come
+        // several times. They go out MAIL_SLOTS to a mail.
+        $wanted = isset($in['items']) ? array_slice((array) $in['items'], 0, CART_MAX) : [$in];
         $limit = cfg()['daily_limit'];
         if (find_character($user) === null) {
             out(['error' => 'Tài khoản chưa tạo nhân vật trong game.']);
@@ -60,7 +61,8 @@ try {
             out(['error' => "Hôm nay bạn đã nhận đủ $limit lần. Quay lại vào ngày mai."]);
         }
         $items = [];
-        $names = [];
+        $names = [];  // of each stack
+        $total = [];  // "name (+str)" => count, for the messages
         foreach ($wanted as $w) {
             $item = get_sendable_item((int) ($w['id'] ?? 0));
             if ($item === null) {
@@ -70,17 +72,34 @@ try {
             $str = in_array((int) $item['CategoryID'], EQUIP_CATS, true)
                 ? max(0, min(cfg()['max_strengthen'], (int) ($w['str'] ?? 0))) : 0;
             $items[] = [(int) $item['TemplateID'], $count, $str];
-            $names[] = $item['Name'] . " x$count" . ($str > 0 ? " (+$str)" : '');
+            $names[] = $item['Name'] . ($str > 0 ? " (+$str)" : '');
+            $total[end($names)] = ($total[end($names)] ?? 0) + $count;
         }
         if (!$items) {
             out(['error' => 'Chưa chọn vật phẩm nào.']);
         }
-        [$ok, $text] = send_items($user, $items, 'Quà từ Webshop', 'Bạn nhận được: ' . implode(', ', $names) . '.');
-        if (!$ok) {
-            out(['error' => 'Gửi thất bại: ' . $text]);
+        $list = fn(array $t) => implode(', ', array_map(fn($k) => "$k x{$t[$k]}", array_keys($t)));
+        $mails = array_chunk($items, MAIL_SLOTS, true);
+        $sent = 0;
+        foreach ($mails as $n => $chunk) {
+            $part = [];
+            foreach ($chunk as $i => [, $count]) {
+                $part[$names[$i]] = ($part[$names[$i]] ?? 0) + $count;
+            }
+            $chunk = array_values($chunk);
+            $title = count($mails) > 1 ? 'Quà từ Webshop (' . ($n + 1) . '/' . count($mails) . ')' : 'Quà từ Webshop';
+            [$ok, $text] = send_items($user, $chunk, $title, 'Bạn nhận được: ' . $list($part) . '.');
+            if (!$ok) {
+                if ($sent > 0) {
+                    log_send($user, 'shop', implode(';', array_map(fn($i) => implode(':', $i), array_slice($items, 0, $sent))) . ' (gửi dở)');
+                    out(['error' => "Đã gửi $sent/" . count($items) . " xấp, phần còn lại thất bại: $text"]);
+                }
+                out(['error' => 'Gửi thất bại: ' . $text]);
+            }
+            $sent += count($chunk);
         }
-        log_send($user, 'shop', implode(';', array_map(fn($i) => implode(':', $i), $items)) . ' ' . implode(', ', $names));
-        out(['ok' => 'Đã gửi vào thư trong game: ' . implode(', ', $names) . '.']);
+        log_send($user, 'shop', implode(';', array_map(fn($i) => implode(':', $i), $items)) . ' ' . $list($total));
+        out(['ok' => 'Đã gửi vào thư trong game' . (count($mails) > 1 ? ' (' . count($mails) . ' thư)' : '') . ': ' . $list($total) . '.']);
     }
 
     if (!$isAdmin) {
@@ -101,7 +120,7 @@ try {
         case 'item_stats':
             obtainable_ready();
             out([
-                'obtainable' => (int) db()->query("SELECT COUNT(*) FROM Project_Player34.Webshop_Obtainable")->fetchColumn(),
+                'obtainable' => (int) db()->query("SELECT COUNT(*) FROM Project_Player34.Webshop_Obtainable WHERE TemplateID > 0")->fetchColumn(),
                 'total' => (int) db()->query("SELECT COUNT(*) FROM Project_Game34.Shop_Goods")->fetchColumn(),
             ]);
 

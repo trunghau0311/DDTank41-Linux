@@ -15,3 +15,6 @@ __pycache__/
 
 # Servers published on a PC for the Pi (deploy/upload-to-pi.sh)
 deploy/docker/prebuilt/
+
+# quan_ly_server.cmd: saved servers with passwords, this computer only
+deploy/local/

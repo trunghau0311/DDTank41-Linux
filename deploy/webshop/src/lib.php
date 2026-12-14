@@ -6,6 +6,8 @@ date_default_timezone_set(getenv('TZ') ?: 'Asia/Ho_Chi_Minh');
 
 const APP_NAME = 'DanDanTang';           // Db_Membership application of the game accounts (Tank.Web SiteTitle)
 const PER_PAGE = 30;
+const MAIL_SLOTS = 5;                     // attachments of one in-game mail
+const CART_MAX = 20;                      // stacks a player can claim at once (sent as several mails)
 /** Item categories that can be strengthened (equipment, weapons, jewellery, wings, offhand). */
 const EQUIP_CATS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 13, 14, 15, 17, 27, 31];
 
@@ -214,7 +216,13 @@ const ITEM_SOURCES = [
     ['Sao may mắn', 'SELECT TemplateID FROM Project_Game34.LuckyStart_Topten_Award'],
     ['Hộp thời gian', 'SELECT TemplateID FROM Project_Game34.User_Box'],
     ['Hộp thời gian', 'SELECT TemplateID FROM Project_Game34.LoadUserBox'],
-    ['Dung luyện', 'SELECT Reward FROM Project_Game34.Item_Fusion'],
+    // Item_Fusion.Reward is a FusionType: the game gives the item of that type at the level of the items put in (+0..2)
+    ['Dung luyện', 'SELECT DISTINCT g.TemplateID FROM Project_Game34.Shop_Goods g
+        JOIN Project_Game34.Item_Fusion f ON f.Reward = g.FusionType WHERE g.FusionType > 0'],
+    // Gems Lv5 (attack 3115xx, defence 3125xx, attribute 3135xx, also the S ones): the next level of the Lv4 gems,
+    // with pictures in the client, but this version's data has no drop or fusion for them; the webshop gives them.
+    ['Châu báu Lv5', "SELECT TemplateID FROM Project_Game34.Shop_Goods
+        WHERE CategoryID = 11 AND TemplateID BETWEEN 311500 AND 313599 AND Name LIKE '%Lv5%'"],
     // gems Lv4-5 and the S gems come only from upgrading a gem (each row: a gem and the one it upgrades to)
     ['Nâng cấp châu báu', 'SELECT TemplateID FROM Project_Game34.Rune_Template'],
     ['Nâng cấp châu báu', 'SELECT NextTemplateID FROM Project_Game34.Rune_Template'],
@@ -279,6 +287,7 @@ function rebuild_obtainable(): int
         foreach ($found as $id => $labels) {
             $st->execute([$id, mb_substr(implode(', ', array_keys($labels)), 0, 300)]);
         }
+        $st->execute([0, obtainable_version()]);  // marker row: which source list built this
         $pdo->commit();
     } catch (Throwable $e) {
         $pdo->rollBack();
@@ -287,13 +296,21 @@ function rebuild_obtainable(): int
     return count($found);
 }
 
-/** Builds the list of obtainable items the first time (it stays until a GM rebuilds it). */
+/** Changes when ITEM_SOURCES or the rules of rebuild_obtainable() change (bump the number for a rule change). */
+function obtainable_version(): string
+{
+    return 'v2:' . md5(json_encode(ITEM_SOURCES));
+}
+
+/** Builds the list of obtainable items the first time, and again after an update changed the sources
+ *  (otherwise it stays until a GM rebuilds it, e.g. after adding items to a shop or a drop). */
 function obtainable_ready(): void
 {
     static $done = false;
     if (!$done) {
         $done = true;
-        if ((int) db()->query("SELECT COUNT(*) FROM Project_Player34.Webshop_Obtainable")->fetchColumn() === 0) {
+        $st = db()->query("SELECT Sources FROM Project_Player34.Webshop_Obtainable WHERE TemplateID = 0");
+        if ($st->fetchColumn() !== obtainable_version()) {
             rebuild_obtainable();
         }
     }

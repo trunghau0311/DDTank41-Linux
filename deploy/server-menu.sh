@@ -1,0 +1,417 @@
+#!/usr/bin/env bash
+# Server menu (quan_ly_server.cmd):
+#   1. change the game's domain: every link to the current domain in this folder is rewritten,
+#      and the next upload writes the new link into the server's .env
+#   2. choose the kind of server to build for (ARM64 boards or x64 PCs), with a test build on this PC
+#   3. build on this PC and upload to a server from a saved list (first connection: test, set up the
+#      server if it has no Docker / game code yet, offer to save it), then back to this menu
+#   0. quit: the servers keep running
+# Uses deploy/upload-to-pi.sh for the build and upload. Needs Git for Windows, the .NET SDK and PuTTY.
+set -u
+cd "$(dirname "$0")/.."
+ROOT="$(pwd)"
+
+CONF="deploy/server.conf"             # game domain and port (in git)
+LOCAL="deploy/local"                  # this computer only, not in git: servers with passwords, settings
+SERVERS="$LOCAL/servers.txt"          # name|host|port|user|password|folder|rid
+SETTINGS="$LOCAL/settings.txt"
+UPSTREAM_REPO="https://github.com/leduythuccs/DDTank41-Linux.git"
+mkdir -p "$LOCAL"
+touch "$SERVERS" "$SETTINGS"
+
+PLINK="$(command -v plink || echo "/c/Program Files/PuTTY/plink.exe")"
+PSCP="$(command -v pscp || echo "/c/Program Files/PuTTY/pscp.exe")"
+
+pause() { echo; read -r -p "Nhan Enter de quay lai menu..." _ || true; }
+ask() {  # ask "question" default -> REPLY (EOF = huy, tra ve 1)
+  local q="$1" d="${2:-}"
+  REPLY=""
+  if [ -n "$d" ]; then
+    read -r -p "$q [$d]: " REPLY || return 1
+    REPLY="${REPLY%$'\r'}"; REPLY="${REPLY:-$d}"
+  else
+    read -r -p "$q: " REPLY || return 1
+    REPLY="${REPLY%$'\r'}"
+  fi
+}
+yes_no() {  # yes_no "question" Y|N
+  local d="$2" a=""
+  read -r -p "$1 ($( [ "$d" = Y ] && echo "Y/n" || echo "y/N" )): " a || return 1
+  a="${a%$'\r'}"; a="${a:-$d}"
+  [[ "$a" =~ ^[YyCc] ]]
+}
+
+get_kv() { grep -m1 "^$2=" "$1" 2>/dev/null | cut -d= -f2- | tr -d '\r'; }
+set_kv() {  # set_kv file key value
+  local f="$1" k="$2" v="$3"
+  if grep -q "^$k=" "$f" 2>/dev/null; then
+    sed -i "s|^$k=.*|$k=$v|" "$f"
+  else
+    printf '%s=%s\n' "$k" "$v" >> "$f"
+  fi
+}
+
+rid_name() {
+  case "$1" in
+    linux-arm64) echo "ARM 64-bit (Raspberry Pi / Orange Pi ...)" ;;
+    linux-x64) echo "x64 (PC / mini PC / VPS Intel-AMD)" ;;
+    *) echo "chua chon" ;;
+  esac
+}
+arch_to_rid() {
+  case "$1" in
+    aarch64|arm64) echo linux-arm64 ;;
+    x86_64|amd64) echo linux-x64 ;;
+    *) echo "" ;;
+  esac
+}
+
+load_conf() {
+  GAME_DOMAIN="$(get_kv "$CONF" GAME_DOMAIN)"
+  GAME_PORT="$(get_kv "$CONF" GAME_PORT)"
+  if [ -z "$GAME_DOMAIN" ]; then  # older folders: take it from the phone app's default link
+    local url
+    url="$(grep -o 'DefaultUrl = "[^"]*"' mobile/GunnyApp/AppSettings.cs 2>/dev/null | cut -d'"' -f2)"
+    url="${url#*://}"; url="${url%%/*}"
+    GAME_DOMAIN="${url%%:*}"
+    [[ "$url" == *:* ]] && GAME_PORT="${url##*:}"
+  fi
+  GAME_PORT="${GAME_PORT:-16200}"
+  BUILD_RID="$(get_kv "$SETTINGS" BUILD_RID)"
+  BUILD_RID="${BUILD_RID:-linux-arm64}"
+}
+
+# ---------- saved servers ----------
+import_old_cmd_files() {  # first run: the servers of upload_pi_at_home.cmd and upload_pi.cmd
+  [ -s "$SERVERS" ] && return
+  local f name host port user pass
+  for f in upload_pi_at_home.cmd upload_pi.cmd; do
+    [ -f "$f" ] || continue
+    host="$(sed -n 's/^set PI_HOST=//p' "$f" | tr -d '\r')"
+    port="$(sed -n 's/^set PI_PORT=//p' "$f" | tr -d '\r')"
+    user="$(sed -n 's/^set PI_USER=//p' "$f" | tr -d '\r')"
+    pass="$(sed -n 's/^set PI_PASS=//p' "$f" | tr -d '\r')"
+    [ -n "$host" ] || continue
+    if [ "$f" = upload_pi_at_home.cmd ]; then name="Pi trong nha (LAN)"; else name="Pi qua Internet"; fi
+    printf '%s|%s|%s|%s|%s|%s|%s\n' "$name" "$host" "${port:-22}" "${user:-pi}" "$pass" "DDTank41-Linux" "linux-arm64" >> "$SERVERS"
+  done
+  [ -s "$SERVERS" ] && echo "(Da lay san danh sach server tu upload_pi_at_home.cmd va upload_pi.cmd)"
+}
+
+list_servers() {
+  local i=0 last name host port user pass dir rid
+  last="$(get_kv "$SETTINGS" LAST_SERVER)"
+  DEFAULT_INDEX=1
+  while IFS='|' read -r name host port user pass dir rid; do
+    [ -n "$name" ] || continue
+    i=$((i + 1))
+    printf '  %d. %-22s %s@%s:%s  %s%s\n' "$i" "$name" "$user" "$host" "$port" "$(rid_name "$rid" | cut -d' ' -f1-2)" \
+      "$( [ "$name" = "$last" ] && echo "   <- lan truoc" )"
+    [ "$name" = "$last" ] && DEFAULT_INDEX=$i
+  done < "$SERVERS"
+  SERVER_COUNT=$i
+}
+
+load_server() {  # load_server index -> S_* variables
+  local line
+  line="$(grep -v '^[[:space:]]*$' "$SERVERS" | sed -n "${1}p" | tr -d '\r')"
+  [ -n "$line" ] || return 1
+  IFS='|' read -r S_NAME S_HOST S_PORT S_USER S_PASS S_DIR S_RID <<<"$line"
+  S_SAVED=1
+}
+
+save_server() {  # replaces the line with the same name
+  local tmp="$SERVERS.tmp"
+  grep -v "^$(printf '%s' "$S_NAME" | sed 's/[][\.*^$/]/\\&/g')|" "$SERVERS" > "$tmp" || true
+  printf '%s|%s|%s|%s|%s|%s|%s\n' "$S_NAME" "$S_HOST" "$S_PORT" "$S_USER" "$S_PASS" "$S_DIR" "$S_RID" >> "$tmp"
+  mv "$tmp" "$SERVERS"
+}
+
+new_server() {
+  echo; echo "--- Server moi ---"
+  ask "Dia chi server (IP hoac domain)" || return 1; S_HOST="$REPLY"
+  [[ "$S_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "Dia chi khong hop le."; return 1; }
+  ask "Cong SSH" 22 || return 1; S_PORT="$REPLY"
+  ask "User SSH" pi || return 1; S_USER="$REPLY"
+  read -r -s -p "Mat khau SSH: " S_PASS || return 1; echo; S_PASS="${S_PASS%$'\r'}"
+  ask "Thu muc game tren server (trong home cua user)" DDTank41-Linux || return 1; S_DIR="$REPLY"
+  ask "Dat ten cho server nay" "$S_USER@$S_HOST" || return 1; S_NAME="$REPLY"
+  S_NAME="${S_NAME//|/-}"
+  [[ "$S_PASS" != *"|"* ]] || { echo "Mat khau co ky tu | : khong luu duoc vao danh sach."; }
+  S_RID=""
+  S_SAVED=0
+}
+
+choose_server() {
+  import_old_cmd_files
+  while true; do
+    echo; echo "=== Chon server de upload ==="
+    list_servers
+    [ "$SERVER_COUNT" -eq 0 ] && echo "  (chua co server nao)"
+    echo "  N. Them server moi"
+    [ "$SERVER_COUNT" -gt 0 ] && echo "  X. Xoa mot server khoi danh sach"
+    echo "  0. Quay lai menu chinh"
+    local def=""
+    [ "$SERVER_COUNT" -gt 0 ] && def="$DEFAULT_INDEX" || def="N"
+    read -r -p "Chon [Enter = $def]: " c || return 1
+    c="${c//[$'\r' ]/}"; c="${c:-$def}"
+    case "$c" in
+      0) return 1 ;;
+      [Nn]) new_server && return 0 ;;
+      [Xx])
+        read -r -p "So thu tu server can xoa: " d || continue
+        d="${d//[$'\r' ]/}"
+        if load_server "$d" 2>/dev/null && yes_no "Xoa '$S_NAME' khoi danh sach?" N; then
+          local tmp="$SERVERS.tmp"
+          grep -v '^[[:space:]]*$' "$SERVERS" | sed "${d}d" > "$tmp"; mv "$tmp" "$SERVERS"
+          echo "Da xoa."
+        fi ;;
+      *)
+        if [[ "$c" =~ ^[0-9]+$ ]] && load_server "$c"; then return 0; fi
+        echo "Lua chon khong hop le." ;;
+    esac
+  done
+}
+
+# ---------- server check / first setup ----------
+remote() {  # remote "command": runs on the server (first time: PuTTY asks to trust the server's key, type y)
+  "$PLINK" -P "$S_PORT" -no-antispoof -pw "$S_PASS" "$S_USER@$S_HOST" "$1"
+}
+
+check_server() {
+  echo; echo "=== Ket noi ${S_USER}@${S_HOST}:${S_PORT} ... ==="
+  echo "(Lan dau ket noi, PuTTY hoi co tin khoa cua server khong: go y roi Enter)"
+  local out
+  out="$(remote "echo ARCH=\$(uname -m); command -v docker >/dev/null && echo DOCKER=1 || echo DOCKER=0; \
+docker ps >/dev/null 2>&1 && echo DOCKERPERM=1 || echo DOCKERPERM=0; \
+test -f ~/'${S_DIR}'/deploy/docker/docker-compose.yml && echo REPO=1 || echo REPO=0; \
+test -f ~/'${S_DIR}'/deploy/docker/.env && echo ENV=1 || echo ENV=0; \
+echo MEM=\$(awk '/MemTotal/{print int(\$2/1024)}' /proc/meminfo); . /etc/os-release 2>/dev/null; echo OS=\$PRETTY_NAME" | tr -d '\r')"
+  if ! grep -q '^ARCH=' <<<"$out"; then
+    echo "!!! Khong ket noi duoc (sai dia chi, cong, user hoac mat khau, hoac server tat)."
+    return 1
+  fi
+  local arch docker perm repo env mem os rid
+  arch="$(grep -m1 '^ARCH=' <<<"$out" | cut -d= -f2)"
+  docker="$(grep -m1 '^DOCKER=' <<<"$out" | cut -d= -f2)"
+  perm="$(grep -m1 '^DOCKERPERM=' <<<"$out" | cut -d= -f2)"
+  repo="$(grep -m1 '^REPO=' <<<"$out" | cut -d= -f2)"
+  env="$(grep -m1 '^ENV=' <<<"$out" | cut -d= -f2)"
+  mem="$(grep -m1 '^MEM=' <<<"$out" | cut -d= -f2)"
+  os="$(grep -m1 '^OS=' <<<"$out" | cut -d= -f2-)"
+  echo "Ket noi OK: $os, CPU $arch, RAM ${mem} MB"
+
+  rid="$(arch_to_rid "$arch")"
+  if [ -z "$rid" ]; then
+    echo "!!! Server '$arch' la may 32-bit hoac loai khong ho tro (.NET 8 va MariaDB chi co ban 64-bit)."
+    echo "    Cai he dieu hanh 64-bit (vd. Raspberry Pi OS 64-bit, Ubuntu arm64/amd64) roi thu lai."
+    return 1
+  fi
+  if [ "$rid" != "$BUILD_RID" ]; then
+    echo "Server nay la $(rid_name "$rid"), dang chon build $(rid_name "$BUILD_RID")."
+    if yes_no "Build cho dung loai cua server ($(rid_name "$rid"))?" Y; then
+      BUILD_RID="$rid"; set_kv "$SETTINGS" BUILD_RID "$BUILD_RID"
+    fi
+  fi
+  S_RID="$rid"
+
+  if [ "$S_SAVED" = 0 ] && [[ "$S_PASS" != *"|"* ]]; then
+    if yes_no "Luu thong tin server '$S_NAME' (ca mat khau) vao danh sach de lan sau chi can chon?" Y; then
+      save_server; S_SAVED=1; echo "Da luu vao $SERVERS (chi tren may nay, khong len GitHub)."
+    fi
+  elif [ "$S_SAVED" = 1 ]; then
+    save_server  # remember the detected kind
+  fi
+
+  if [ "$docker" = 1 ] && [ "$perm" = 1 ] && [ "$repo" = 1 ] && [ "$env" = 1 ]; then
+    return 0
+  fi
+  echo
+  echo "Server chua san sang:"
+  [ "$docker" = 1 ] || echo "  - chua cai Docker"
+  [ "$docker" = 1 ] && [ "$perm" = 0 ] && echo "  - user $S_USER chua co quyen dung Docker"
+  [ "$repo" = 1 ] || echo "  - chua co code game o ~/$S_DIR"
+  [ "$env" = 1 ] || echo "  - chua co file cau hinh deploy/docker/.env (mat khau database, admin)"
+  yes_no "Cai dat tu dong ngay bay gio? (can mat khau sudo, mat vai phut)" Y || return 1
+  setup_server "$mem"
+}
+
+setup_server() {
+  local mem="$1" sudo_pass base script
+  read -r -s -p "Mat khau sudo cua $S_USER (Enter = giong mat khau SSH): " sudo_pass || return 1; echo
+  sudo_pass="${sudo_pass%$'\r'}"; sudo_pass="${sudo_pass:-$S_PASS}"
+  local sudo_q
+  sudo_q="$(printf '%s' "$sudo_pass" | sed "s/'/'\\\\''/g")"   # for use inside '...'
+  base="$(git merge-base HEAD origin/main)"   # the original code the uploads are compared with
+  script="$(mktemp)"
+  cat > "$script" <<EOF
+#!/usr/bin/env bash
+set -e
+sudo_() { printf '%s\n' '${sudo_q}' | sudo -S -p '' "\$@"; }
+echo "=== Cai dat server lan dau ==="
+sudo_ true || { echo "Sai mat khau sudo"; exit 1; }
+echo "--- Cap nhat danh sach goi, cai git, curl"
+sudo_ apt-get update -qq
+sudo_ env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git curl ca-certificates >/dev/null
+sudo_ timedatectl set-timezone Asia/Ho_Chi_Minh || true
+if ! command -v docker >/dev/null; then
+  echo "--- Cai Docker (vai phut)"
+  curl -fsSL https://get.docker.com -o /tmp/get-docker.sh
+  sudo_ sh /tmp/get-docker.sh >/dev/null
+  rm -f /tmp/get-docker.sh
+fi
+sudo_ systemctl enable --now docker >/dev/null 2>&1 || true
+sudo_ usermod -aG docker "\$USER"
+if [ "${mem:-0}" -lt 3500 ] && [ "\$(awk '/SwapTotal/{print \$2}' /proc/meminfo)" = 0 ] && [ ! -e /swapfile ]; then
+  echo "--- RAM it: tao swap 2 GB"
+  sudo_ fallocate -l 2G /swapfile && sudo_ chmod 600 /swapfile && sudo_ mkswap /swapfile >/dev/null && sudo_ swapon /swapfile
+  sudo_ sh -c "echo '/swapfile none swap sw 0 0' >> /etc/fstab"
+fi
+if [ ! -f ~/'${S_DIR}'/deploy/docker/docker-compose.yml ]; then
+  echo "--- Tai code game goc"
+  git clone -q ${UPSTREAM_REPO} ~/'${S_DIR}'
+  git -C ~/'${S_DIR}' checkout -q ${base} 2>/dev/null || true
+fi
+cd ~/'${S_DIR}'/deploy/docker
+chmod +x ./*.sh
+if [ ! -f .env ]; then
+  ./init-env.sh 'http://${GAME_DOMAIN}:${GAME_PORT}'
+fi
+echo
+echo "=== Cai dat xong. Mat khau trang admin / GM webshop: ==="
+grep '^DDTANK_ADMIN_PASSWORD=' .env
+EOF
+  echo "=== Gui script cai dat len server ==="
+  "$PSCP" -P "$S_PORT" -pw "$S_PASS" -q "$script" "$S_USER@$S_HOST:/tmp/ddtank-setup.sh"
+  rm -f "$script"
+  remote "sed -i 's/\r\$//' /tmp/ddtank-setup.sh; bash /tmp/ddtank-setup.sh; rc=\$?; rm -f /tmp/ddtank-setup.sh; exit \$rc" \
+    || { echo "!!! Cai dat loi - xem cac dong tren."; return 1; }
+  echo
+  echo "Ghi lai mat khau admin o tren. Tiep tuc build va upload."
+  return 0
+}
+
+# ---------- 1. domain ----------
+change_domain() {
+  echo; echo "=== Doi domain (link) server ==="
+  echo "Link hien tai: http://${GAME_DOMAIN}:${GAME_PORT}"
+  ask "Domain moi (vd. game456.ddns.net, hoac http://game456.ddns.net:16200; Enter = huy)" ""
+  local input="${REPLY}" host port
+  [ -n "$input" ] || return
+  input="${input#*://}"; input="${input%%/*}"
+  host="${input%%:*}"
+  if [[ "$input" == *:* ]]; then port="${input##*:}"; else port="$GAME_PORT"; fi
+  if ! [[ "$host" =~ ^[A-Za-z0-9.-]+$ ]] || ! [[ "$port" =~ ^[0-9]{2,5}$ ]]; then
+    echo "Domain hoac cong khong hop le."; pause; return
+  fi
+  if [ "$host" = "$GAME_DOMAIN" ] && [ "$port" = "$GAME_PORT" ]; then
+    echo "Giong link hien tai, khong can doi."; pause; return
+  fi
+  yes_no "Doi http://${GAME_DOMAIN}:${GAME_PORT}  ->  http://${host}:${port} ?" Y || return
+
+  local old="$GAME_DOMAIN" oldport="$GAME_PORT" esc collide files=()
+  esc="$(printf '%s' "$old" | sed 's/[][\.*^$/]/\\&/g')"
+  collide="$(git ls-files | tr '[:upper:]' '[:lower:]' | sort | uniq -d)"
+  if [ -n "$old" ]; then
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      grep -qxF "$(printf '%s' "$f" | tr '[:upper:]' '[:lower:]')" <<<"$collide" && continue
+      files+=("$f")
+    done < <(git grep -l -I -F "$old" -- . ':!deploy/local' 2>/dev/null)
+  fi
+  for f in "${files[@]}"; do
+    [ "$port" != "$oldport" ] && sed -b -i "s/${esc}:${oldport}/${host}:${port}/g" "$f"
+    sed -b -i "s/${esc}/${host}/g" "$f"
+  done
+  touch "$CONF"
+  [ -s "$CONF" ] || printf '# Link game: domain (hoac IP) va cong web. Doi bang quan_ly_server.cmd, muc 1.\n' > "$CONF"
+  set_kv "$CONF" GAME_DOMAIN "$host"
+  set_kv "$CONF" GAME_PORT "$port"
+  # saved servers reached through the old domain
+  if [ -n "$old" ] && [ -s "$SERVERS" ]; then
+    sed -b -i "s/^\([^|]*\)|${esc}|/\1|${host}|/" "$SERVERS"
+  fi
+  GAME_DOMAIN="$host"; GAME_PORT="$port"
+
+  echo
+  echo "Da doi link trong ${#files[@]} file:"
+  printf '  %s\n' "${files[@]}"
+  echo "  $CONF"
+  echo
+  echo "Viec tiep theo:"
+  echo "  - Chon muc 3 (upload): link moi duoc ghi vao .env cua server va server khoi dong lai voi link moi."
+  echo "  - Tro domain moi ve IP mang nha (No-IP...) va NAT cac cong 16200, 16202, 16210 nhu cu."
+  echo "  - Build lai app dien thoai neu muon app mac dinh mo link moi."
+  echo "  - Chay dong_bo_github.cmd de dua thay doi len GitHub."
+  pause
+}
+
+# ---------- 2. build kind ----------
+choose_build() {
+  echo; echo "=== Chon loai server de build ==="
+  echo "Dang chon: $(rid_name "$BUILD_RID")"
+  echo
+  echo "  1. ARM 64-bit: Raspberry Pi 3/4/5, Orange Pi 3/4/5, Rock Pi, TV box ARM..."
+  echo "     (he dieu hanh 64-bit: Raspberry Pi OS 64-bit, Ubuntu arm64, Armbian arm64)"
+  echo "  2. x64 (Intel / AMD 64-bit): PC, mini PC, laptop, VPS chay Ubuntu / Debian"
+  echo "  0. Quay lai"
+  echo
+  echo "  Khong ho tro may 32-bit (Pi OS 32-bit, PC x86 32-bit): .NET 8 va MariaDB khong co ban nay."
+  echo "  Khi upload, menu tu nhan loai CPU cua server va bao neu chon sai."
+  read -r -p "Chon: " c || return
+  c="${c//[$'\r' ]/}"
+  case "$c" in
+    1) BUILD_RID=linux-arm64 ;;
+    2) BUILD_RID=linux-x64 ;;
+    *) return ;;
+  esac
+  set_kv "$SETTINGS" BUILD_RID "$BUILD_RID"
+  echo "Da chon: $(rid_name "$BUILD_RID")"
+  if yes_no "Build thu ngay tren may nay (khong upload)?" N; then
+    PI_RID="$BUILD_RID" DRY_RUN=1 bash deploy/upload-to-pi.sh && echo && echo "=== Build thu OK ===" \
+      || echo "!!! Build thu loi - xem cac dong tren."
+  fi
+  pause
+}
+
+# ---------- 3. upload ----------
+upload() {
+  choose_server || return
+  check_server || { pause; return; }
+  set_kv "$SETTINGS" LAST_SERVER "$S_NAME"
+  echo
+  echo "=== Build ($(rid_name "$BUILD_RID")) va upload len $S_NAME, link game http://${GAME_DOMAIN}:${GAME_PORT} ==="
+  if PI_HOST="$S_HOST" PI_PORT="$S_PORT" PI_USER="$S_USER" PI_PASS="$S_PASS" PI_DIR="$S_DIR" PI_RID="$BUILD_RID" \
+      DDTANK_PUBLIC_URL="http://${GAME_DOMAIN}:${GAME_PORT}" bash deploy/upload-to-pi.sh; then
+    echo
+    echo "=== XONG: server '$S_NAME' dang chay ban moi (dong menu thi server van chay) ==="
+  else
+    echo
+    echo "!!! Upload / khoi dong chua xong - xem cac dong tren."
+  fi
+  pause
+}
+
+# ---------- main menu ----------
+load_conf
+while true; do
+  clear 2>/dev/null || true
+  echo "=================== QUAN LY SERVER GUNNY ==================="
+  echo "  Link game : http://${GAME_DOMAIN}:${GAME_PORT}"
+  echo "  Build cho : $(rid_name "$BUILD_RID")"
+  echo "  Server da luu: $(grep -cv '^[[:space:]]*$' "$SERVERS" 2>/dev/null || true)"
+  echo "============================================================"
+  echo "  1. Doi domain (link) server"
+  echo "  2. Chon loai server de build (Raspberry Pi, Orange Pi, Ubuntu x64...)"
+  echo "  3. Build va upload len server, chay dich vu"
+  echo "  0. Thoat (server van chay)"
+  echo
+  read -r -p "Chon: " choice || { echo; echo "Khong doc duoc lua chon (stdin da dong). Thoat menu."; exit 0; }
+  choice="${choice//[$'\r' ]/}"
+  case "$choice" in
+    1) change_domain ;;
+    2) choose_build ;;
+    3) upload ;;
+    0) echo "Thoat menu. Cac server van tiep tuc chay."; exit 0 ;;
+  esac
+done

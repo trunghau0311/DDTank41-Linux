@@ -245,7 +245,7 @@ $limit = cfg()['daily_limit'];
     <p class="hint">Miễn phí, gửi vào <b>thư trong game</b> của nhân vật bạn (vĩnh viễn).
         <?= $limit > 0 ? "Mỗi ngày nhận tối đa $limit lần." : '' ?></p>
     <div class="cart" id="cartBox">
-        <div class="cartHead"><b>Giỏ quà <span id="cartN">0</span>/5</b> <span class="hint">– bấm <b>Chọn</b> ở vật phẩm để thêm, gửi chung 1 thư</span></div>
+        <div class="cartHead"><b>Giỏ quà <span id="cartN">0</span>/<?= CART_MAX ?> xấp</b> <span class="hint">– bấm <b>Chọn</b> để thêm, một món chọn được nhiều lần; mỗi thư trong game chứa <?= MAIL_SLOTS ?> xấp</span></div>
         <div id="cartList" class="cartList"></div>
         <button type="button" id="cartSend" disabled>Nhận tất cả</button>
         <button type="button" class="link" id="cartClear">Xóa hết</button>
@@ -255,8 +255,10 @@ $limit = cfg()['daily_limit'];
 </div>
 <?php
 page_foot('
+var CART_MAX = ' . CART_MAX . ', MAIL_SLOTS = ' . MAIL_SLOTS . ';
 var shopMsg = document.getElementById("shopMsg"), cartList = document.getElementById("cartList");
-var cartSend = document.getElementById("cartSend"), cart = [];
+var cartSend = document.getElementById("cartSend"), cart = [];  // [{it, count, str, times}]: times stacks of count
+function cartStacks() { return cart.reduce(function (n, c) { return n + c.times; }, 0); }
 function drawCart() {
     cartList.innerHTML = "";
     if (!cart.length) cartList.appendChild(el("span", { class: "hint", text: "Chưa chọn vật phẩm nào." }));
@@ -264,41 +266,57 @@ function drawCart() {
         cartList.appendChild(el("div", { class: "cartItem", title: c.it.name }, [
             icon(c.it, "small"),
             el("div", {}, [el("div", { class: "name", text: c.it.name }),
-                el("div", { class: "tid", text: "x" + c.count + (c.str > 0 ? " · +" + c.str : "") })]),
-            el("button", { type: "button", class: "link", text: "✕", title: "Bỏ ra", onclick: function () { cart.splice(i, 1); drawCart(); } })]));
+                el("div", { class: "tid", text: (c.times > 1 ? c.times + " xấp × " : "") + "x" + c.count + (c.str > 0 ? " · +" + c.str : "") })]),
+            el("button", { type: "button", class: "link", text: "✕", title: c.times > 1 ? "Bớt 1 xấp" : "Bỏ ra",
+                onclick: function () { if (--c.times < 1) cart.splice(i, 1); drawCart(); } })]));
     });
-    document.getElementById("cartN").textContent = cart.length;
-    cartSend.disabled = !cart.length;
-    cartSend.textContent = "Nhận tất cả (" + cart.length + " món)";
+    var n = cartStacks(), mails = Math.ceil(n / MAIL_SLOTS);
+    document.getElementById("cartN").textContent = n;
+    cartSend.disabled = !n;
+    cartSend.textContent = "Nhận tất cả (" + n + " xấp" + (mails > 1 ? ", " + mails + " thư" : "") + ")";
 }
 cartSend.onclick = function () {
+    var items = [];
+    cart.forEach(function (c) { for (var k = 0; k < c.times; k++) items.push({ id: c.it.id, count: c.count, str: c.str }); });
     cartSend.disabled = true;
-    api("claim", { items: cart.map(function (c) { return { id: c.it.id, count: c.count, str: c.str }; }) }, true).then(function (r) {
+    api("claim", { items: items }, true).then(function (r) {
         say(shopMsg, r.ok || r.error, !!r.ok);
         if (r.ok) cart = [];
         drawCart();
     });
 };
+/** Adds times stacks of count; the same item with the same count and level only raises times. False when full. */
+function cartAdd(it, count, str, times) {
+    times = Math.min(times, CART_MAX - cartStacks());
+    if (times < 1) return false;
+    var same = cart.find(function (x) { return x.it.id === it.id && x.count === count && x.str === str; });
+    if (same) same.times += times;
+    else cart.push({ it: it, count: count, str: str, times: times });
+    return true;
+}
 document.getElementById("cartClear").onclick = function () { cart = []; drawCart(); say(shopMsg, "", true); };
 drawCart();
 itemBrowser(document.getElementById("shop"), {
     cats: ' . json_encode($cats, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ',
     card: function (it) {
-        var count = it.max > 1 ? el("input", { type: "number", value: 1, min: 1, max: it.max, title: "Số lượng (tối đa " + it.max + ")" }) : null;
+        // more than one stack (it.max) is split into several stacks
+        var count = el("input", { type: "number", value: 1, min: 1, max: it.max * CART_MAX,
+            title: "Số lượng" + (it.max > 1 ? " (1 xấp tối đa " + it.max + ")" : " (mỗi cái 1 xấp)") });
         var str = it.equip && APP.maxStr > 0 ? el("input", { type: "number", value: 0, min: 0, max: APP.maxStr, title: "Cường hóa (tối đa " + APP.maxStr + ")" }) : null;
         var btn = el("button", { type: "button", text: "Chọn" });
         btn.onclick = function () {
-            var c = { it: it, count: Math.max(1, Math.min(it.max, count ? +count.value || 1 : 1)),
-                str: str ? Math.max(0, Math.min(APP.maxStr, +str.value || 0)) : 0 };
-            var same = cart.findIndex(function (x) { return x.it.id === it.id; });
-            if (same >= 0) cart[same] = c;
-            else if (cart.length >= 5) { say(shopMsg, "Giỏ đã đủ 5 món: nhận trước hoặc bỏ bớt.", false); return; }
-            else cart.push(c);
-            say(shopMsg, "Đã chọn " + it.name + ".", true);
+            var want = Math.max(1, Math.floor(+count.value || 1)), lv = str ? Math.max(0, Math.min(APP.maxStr, +str.value || 0)) : 0;
+            var full = Math.floor(want / it.max), rest = want % it.max, before = cartStacks();
+            if (full > 0) cartAdd(it, it.max, lv, full);
+            if (rest > 0) cartAdd(it, rest, lv, 1);
+            var added = cartStacks() - before;
+            if (!added) { say(shopMsg, "Giỏ đã đủ " + CART_MAX + " xấp: nhận trước hoặc bỏ bớt.", false); return; }
+            say(shopMsg, added < full + (rest > 0 ? 1 : 0)
+                ? "Giỏ chỉ còn chỗ cho " + added + " xấp " + it.name + "." : "Đã thêm " + it.name + " x" + want + ".", added >= full + (rest > 0 ? 1 : 0));
             drawCart();
         };
         return el("div", { class: "ctl" }, [
-            count ? el("label", {}, ["SL ", count]) : null,
+            el("label", {}, ["SL ", count]),
             str ? el("label", {}, ["+", str]) : null,
             btn]);
     }

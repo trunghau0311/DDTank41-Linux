@@ -86,7 +86,12 @@ echo "    Dong cua so nay thi viec nay VAN CHAY TIEP tren Pi. Xem lai: tail -f ~
 # background, and docker restarts it after a reboot (restart: unless-stopped).
 export DDTANK_DOCKERFILE=deploy/docker/Dockerfile.prebuilt
 setsid nohup sh -c 'docker compose --progress plain up -d --build; echo "BUILD_EXIT=\$?"' > ~/rebuild.log 2>&1 < /dev/null &
-tail -n +1 -f ~/rebuild.log | awk '{print; fflush()} /^BUILD_EXIT=/{exit}'
+# show the log until the build writes BUILD_EXIT, then stop showing it
+# (a plain "tail -f | awk exit" waited forever for one more line after the build ended)
+tail -n +1 -f ~/rebuild.log &
+TAIL_PID=\$!
+until grep -q '^BUILD_EXIT=' ~/rebuild.log 2>/dev/null; do sleep 2; done
+sleep 1; kill "\$TAIL_PID" 2>/dev/null; wait "\$TAIL_PID" 2>/dev/null
 if ! grep -q '^BUILD_EXIT=0' ~/rebuild.log; then
   echo; echo "!!! BUILD LOI - xem cac dong tren hoac: tail -50 ~/rebuild.log"; exit 1
 fi
@@ -97,8 +102,17 @@ GAME_ID="\$(docker compose ps -q game)"
 STARTED="\$(docker inspect -f '{{.State.StartedAt}}' "\$GAME_ID" 2>/dev/null)"
 if [ -n "\$STARTED" ] && [ "\$(date -d "\$STARTED" +%s)" -ge "\$(date -d "\$START" +%s)" ]; then
   echo "=== Server game khoi dong lai voi ban moi, dang cho... ==="
-  timeout 900 docker compose logs -f --no-log-prefix --since "\$START" game \
-    | awk '{print; fflush()} /All services are running|FAILED|did not start/{exit}'
+  # every 3 s (up to 15 min): print the new log lines, stop once the server says it is up or failed.
+  # (no "logs -f" in the background: docker ignores the kill while a compose plugin runs, and the script hung)
+  SHOWN=0
+  for i in \$(seq 300); do
+    OUT="\$(docker compose logs --no-log-prefix --since "\$START" game 2>/dev/null)"
+    N="\$(printf '%s\n' "\$OUT" | wc -l)"
+    [ "\$N" -gt "\$SHOWN" ] && printf '%s\n' "\$OUT" | tail -n +"\$((SHOWN + 1))"
+    SHOWN="\$N"
+    printf '%s\n' "\$OUT" | grep -qE 'All services are running|FAILED|did not start' && break
+    sleep 3
+  done
   if ! docker compose logs --since "\$START" game 2>/dev/null | grep -q 'All services are running'; then
     echo; docker compose ps --format '{{.Name}}  {{.Status}}  {{.Ports}}'
     echo; echo "!!! Server chua bao 'All services are running' - xem: docker compose logs --tail 50 game"; exit 1

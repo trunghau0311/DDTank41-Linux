@@ -153,7 +153,11 @@ namespace GameAdmin.Web
                 }
                 if (items.Count > 0)
                 {
-                    WorldEventMgr.SendItemsToMail(items, player.ID, player.NickName, title, content);
+                    if (!WorldEventMgr.SendItemsToMail(items, player.ID, player.NickName, title, content))
+                    {
+                        log.ErrorFormat("SendMail with items to {0} ({1}) failed: {2}", player.NickName, player.ID, param);
+                        return "Gửi thất bại!";
+                    }
                     log.InfoFormat("SendMail with items to {0} ({1}): {2}", player.NickName, player.ID, param);
                     result = "Gởi thư và Items đính kèm cho <strong>" + Encode(player.NickName) + "</strong>, thành công!";
                 }
