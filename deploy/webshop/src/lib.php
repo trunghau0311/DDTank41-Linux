@@ -84,6 +84,18 @@ function ensure_tables(PDO $pdo): void
         ClaimedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (EventID, UserName)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // GM dungeon drops, read by the game server (Game.Logic/DungeonDropMgr.cs) when a dungeon is won.
+    // HardLevel: 0 Dễ, 1 Thường, 2 Khó, 3 Anh hùng, 4 Sử thi, -1 every level. Rate: chance in percent.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS Project_Player34.Webshop_Dungeon_Drop (
+        ID INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        PveID INT NOT NULL,
+        HardLevel INT NOT NULL DEFAULT -1,
+        TemplateID INT NOT NULL,
+        Count INT NOT NULL DEFAULT 1,
+        Rate DECIMAL(7,3) NOT NULL,
+        CreatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY (PveID)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     // Items that the game itself gives out (shops, drops, quests, boxes, events...): only these can be sent.
     $pdo->exec("CREATE TABLE IF NOT EXISTS Project_Player34.Webshop_Obtainable (
         TemplateID INT NOT NULL PRIMARY KEY,
@@ -209,6 +221,12 @@ const ITEM_SOURCES = [
     ['Quà người chơi cũ', 'SELECT RewardItemID FROM Project_Game34.Old_Player_Award_Info'],
 ];
 
+/** The source labels an item can have in Webshop_Obtainable.Sources (filter of the item browser). */
+function source_labels(): array
+{
+    return array_values(array_unique(array_merge(array_column(ITEM_SOURCES, 0), ['Phó bản'])));
+}
+
 /** Fills Webshop_Obtainable from ITEM_SOURCES and the dungeon rewards (Pve_Info). Returns the number of items. */
 function rebuild_obtainable(): int
 {
@@ -328,11 +346,18 @@ function sort_sql(string $sort): string
 }
 
 /** Item search by name, category and sex (NeedSex: -1 all, 0 both, 1 male, 2 female), one page. Returns [rows, total]. */
-function search_items(string $q, int $cat, int $page, int $sex = -1, string $sort = ''): array
+function search_items(string $q, int $cat, int $page, int $sex = -1, string $sort = '', string $src = ''): array
 {
     obtainable_ready();
-    $where = ["Name IS NOT NULL", "Name <> ''", "TemplateID IN (SELECT TemplateID FROM Project_Player34.Webshop_Obtainable)"];
+    $where = ["Name IS NOT NULL", "Name <> ''"];
     $args = [];
+    if (in_array($src, source_labels(), true)) {
+        // Sources is "Shop, Rơi đồ, ..." (labels have no comma)
+        $where[] = "TemplateID IN (SELECT TemplateID FROM Project_Player34.Webshop_Obtainable WHERE FIND_IN_SET(?, REPLACE(Sources, ', ', ',')))";
+        $args[] = $src;
+    } else {
+        $where[] = "TemplateID IN (SELECT TemplateID FROM Project_Player34.Webshop_Obtainable)";
+    }
     if ($q !== '') {
         if (ctype_digit($q)) {
             $where[] = "(Name LIKE ? OR TemplateID = ?)";
@@ -590,9 +615,10 @@ function page_head(string $title, string $tab = 'user'): void
 function page_foot(string $js = ''): void
 {
     if ($js !== '') {
-        $app = ['csrf' => $_SESSION['csrf'] ?? '', 'equipCats' => EQUIP_CATS, 'maxStr' => cfg()['max_strengthen']];
+        $app = ['csrf' => $_SESSION['csrf'] ?? '', 'equipCats' => EQUIP_CATS, 'maxStr' => cfg()['max_strengthen'],
+            'sources' => source_labels()];
         echo '<script>window.APP=' . json_encode($app, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ';</script>'
-            . '<script src="app.js?v=2"></script><script>' . $js . '</script>';
+            . '<script src="app.js?v=3"></script><script>' . $js . '</script>';
     }
     echo '</div></body></html>';
 }

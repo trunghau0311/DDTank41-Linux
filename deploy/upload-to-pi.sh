@@ -4,6 +4,7 @@
 # package them into the Docker image (deploy/docker/Dockerfile.prebuilt) and restart the server.
 # Run from Windows with upload_pi.cmd (needs Git for Windows, the .NET SDK and PuTTY: plink, pscp).
 #
+#   DDTANK_PUBLIC_URL (e.g. http://game123.ddns.net:16200), if set, replaces the game link in the Pi's .env.
 #   PI_HOST, PI_USER, PI_PORT, PI_DIR, PI_RID can be set in the environment to override the defaults below.
 set -euo pipefail
 
@@ -12,6 +13,9 @@ PI_USER="${PI_USER:-pi}"
 PI_PORT="${PI_PORT:-22}"
 PI_DIR="${PI_DIR:-DDTank41-Linux}"            # relative to the Pi user's home folder
 PI_RID="${PI_RID:-linux-arm64}"               # Raspberry Pi 4/5 with a 64-bit OS
+DDTANK_PUBLIC_URL="${DDTANK_PUBLIC_URL:-}"
+[[ -z "$DDTANK_PUBLIC_URL" || "$DDTANK_PUBLIC_URL" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$ ]] \
+  || { echo "DDTANK_PUBLIC_URL khong hop le: $DDTANK_PUBLIC_URL"; exit 1; }
 SERVICES="Center.Service Fighting.Service Road.Service Tank.Web GameAdmin.Web"
 
 cd "$(dirname "$0")/.."
@@ -72,6 +76,9 @@ tar -m -xzf /tmp/ddtank-upload.tar && rm -f /tmp/ddtank-upload.tar
 find . -path ./.git -prune -o -name '*.sh' -type f -exec chmod +x {} +
 echo "=== Da giai nen ${#FILES[@]} file da sua + server da build vao ~/${PI_DIR} ==="
 cd deploy/docker
+if [ -n "${DDTANK_PUBLIC_URL}" ]; then
+  sed -i "s#^DDTANK_PUBLIC_URL=.*#DDTANK_PUBLIC_URL=${DDTANK_PUBLIC_URL%/}#" .env && echo "=== Link game: \$(grep ^DDTANK_PUBLIC_URL= .env) ==="
+fi
 START="\$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "=== Dong goi image va khoi dong lai server ( \$(date '+%H:%M:%S') ) - log luu o ~/rebuild.log ==="
 echo "    Dong cua so nay thi viec nay VAN CHAY TIEP tren Pi. Xem lai: tail -f ~/rebuild.log"

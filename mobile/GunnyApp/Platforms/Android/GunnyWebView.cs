@@ -51,6 +51,12 @@ public class GunnyWebView : MauiWebView
         return KeyboardAllowed(Url) ? base.OnCreateInputConnection(outAttrs) : null;
     }
 
+    // a view that is no text editor gets no keyboard from Android, whatever the page asks
+    public override bool OnCheckIsTextEditor()
+    {
+        return KeyboardAllowed(Url) && base.OnCheckIsTextEditor();
+    }
+
     /// <summary>After a navigation: closes the keyboard left open from the login page when the new page allows none.</summary>
     public void UpdateKeyboard()
     {

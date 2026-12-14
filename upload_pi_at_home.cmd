@@ -7,6 +7,8 @@ set PI_HOST=192.168.70.230
 set PI_PORT=22
 set PI_USER=pi
 set PI_PASS=123456
+rem Link game ghi vao .env tren Pi (de trong = giu nguyen link cu)
+set DDTANK_PUBLIC_URL=http://game123.ddns.net:16200
 
 cd /d "%~dp0"
 set "BASH=C:\Program Files\Git\bin\bash.exe"

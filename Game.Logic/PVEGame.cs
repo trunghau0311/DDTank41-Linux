@@ -977,6 +977,14 @@ namespace Game.Logic
             {
                 player.CanTakeOut = num;
                 player.PlayerDetail.OnGameOver(this, IsWin, player.GainGP, isSpanArea: false, CoupleFight(player), player.Blood, base.PlayerCount);
+                if (IsWin && base.RoomType == eRoomType.Dungeon && m_info != null)
+                {
+                    foreach (ItemInfo drop in DungeonDropMgr.Roll(m_info.ID, m_hardLevel))
+                    {
+                        player.PlayerDetail.AddTemplate(drop, eBageType.TempBag, drop.Count, eGameView.dungeonTypeGet);
+                        player.PlayerDetail.SendMessage($"Bạn nhận được {drop.Template.Name} x{drop.Count} từ phó bản.");
+                    }
+                }
                 pkg.WriteInt(player.PlayerDetail.PlayerCharacter.ID);
                 pkg.WriteInt(player.TotalAllKill);  //_loc7_.killGP = _loc2_.readInt();
                 pkg.WriteInt(player.TotalAllHurt); //_loc7_.hertGP = _loc2_.readInt();

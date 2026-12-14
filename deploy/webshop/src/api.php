@@ -35,7 +35,7 @@ try {
     if ($action === 'search') {
         [$rows, $total] = search_items(trim((string) ($_GET['q'] ?? '')), (int) ($_GET['cat'] ?? 0),
             max(1, (int) ($_GET['page'] ?? 1)), (int) ($_GET['sex'] ?? -1),
-            (string) ($_GET['sort'] ?? ''));
+            (string) ($_GET['sort'] ?? ''), (string) ($_GET['src'] ?? ''));
         out(['items' => array_map('item_json', $rows), 'total' => $total, 'perPage' => PER_PAGE]);
     }
 
@@ -178,6 +178,37 @@ try {
             db()->prepare("INSERT INTO Project_Player34.Webshop_Event (Name, Items, StartAt, EndAt) VALUES (?, ?, ?, ?)")
                 ->execute([$name, implode('|', $param), date('Y-m-d H:i:s', $start), $end === null ? null : date('Y-m-d H:i:s', $end)]);
             out(['ok' => "Đã tạo sự kiện \"$name\": " . param_names(implode('|', $param))]);
+
+        case 'drop_add':
+            // [{id, count, rate}] for one dungeon and difficulty; items unbound, permanent, not strengthened
+            $pve = (int) ($in['pve'] ?? 0);
+            $hard = max(-1, min(4, (int) ($in['hard'] ?? -1)));
+            $st = db()->prepare("SELECT 1 FROM Project_Game34.Pve_Info WHERE ID = ?");
+            $st->execute([$pve]);
+            if (!$st->fetchColumn()) {
+                out(['error' => 'Hãy chọn phó bản.']);
+            }
+            $rows = [];
+            foreach (array_slice((array) ($in['items'] ?? []), 0, 50) as $it) {
+                $it = (array) $it;
+                $item = get_sendable_item((int) ($it['id'] ?? 0));
+                if ($item === null) {
+                    out(['error' => 'Vật phẩm ID ' . (int) ($it['id'] ?? 0) . ' không có trong game.']);
+                }
+                $rate = round((float) ($it['rate'] ?? 0), 3);
+                if ($rate <= 0 || $rate > 100) {
+                    out(['error' => 'Tỉ lệ rớt của ' . $item['Name'] . ' phải từ 0,001 đến 100%.']);
+                }
+                $rows[] = [$pve, $hard, (int) $item['TemplateID'], clamp_count($item, (int) ($it['count'] ?? 1)), $rate];
+            }
+            if (!$rows) {
+                out(['error' => 'Hãy chọn ít nhất 1 vật phẩm.']);
+            }
+            $st = db()->prepare("INSERT INTO Project_Player34.Webshop_Dungeon_Drop (PveID, HardLevel, TemplateID, Count, Rate) VALUES (?, ?, ?, ?, ?)");
+            foreach ($rows as $r) {
+                $st->execute($r);
+            }
+            out(['ok' => 'Đã thêm ' . count($rows) . ' vật phẩm rớt. Máy chủ game áp dụng trong vòng 1 phút.']);
 
         case 'sendmoney':
             $to = trim((string) ($in['user'] ?? ''));

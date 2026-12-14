@@ -111,13 +111,16 @@ function details(it) {
  * (an element), or opts.onPick(item): the whole card is clickable.
  */
 function itemBrowser(root, opts) {
-    var state = { q: '', cat: 0, sex: -1, sort: '', page: 1 };
+    var state = { q: '', cat: 0, sex: -1, sort: '', src: '', page: 1 };
     var input = el('input', { type: 'search', placeholder: 'Tìm tên hoặc ID vật phẩm (vd. Cánh, Đá cường hóa, 11025)' });
     var chips = el('div', { class: 'chips' });
     var sort = el('select', { title: 'Sắp xếp từ lớn đến bé' }, [['', 'Mặc định (theo ID)'],
         ['sum', 'Tổng Công+Thủ+Nhanh+May mắn'], ['atk', 'Công (tấn công)'], ['def', 'Thủ (phòng thủ)'],
         ['agi', 'Nhanh (nhanh nhẹn)'], ['luck', 'May mắn']].map(function (o) { return el('option', { value: o[0], text: o[1] }); }));
     sort.addEventListener('change', function () { state.sort = sort.value; state.page = 1; load(); });
+    var src = el('select', { title: 'Nơi game cho ra vật phẩm' }, [el('option', { value: '', text: 'Tất cả nguồn' })]
+        .concat((window.APP.sources || []).map(function (s) { return el('option', { value: s, text: s }); })));
+    src.addEventListener('change', function () { state.src = src.value; state.page = 1; load(); });
     var sexes = el('div', { class: 'chips sexes' });
     [[-1, 'Tất cả giới tính'], [1, '♂ Nam'], [2, '♀ Nữ'], [0, 'Dùng chung']].forEach(function (x) {
         var b = el('button', { type: 'button', class: 'chip' + (x[0] === state.sex ? ' active' : ''), text: x[1], onclick: function () {
@@ -181,6 +184,7 @@ function itemBrowser(root, opts) {
     }
 
     root.appendChild(el('div', { class: 'browser' }, [input, el('div', { class: 'filters' }, [sexes,
+        el('label', { class: 'sort' }, ['Nguồn ', src]),
         el('label', { class: 'sort' }, ['Sắp xếp (lớn → bé) ', sort])]), chips, info, grid, pager]));
     load();
 }

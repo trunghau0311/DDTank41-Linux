@@ -17,7 +17,7 @@ public class SettingsPage : ContentPage
         url = new Entry
         {
             Text = AppSettings.Url,
-            Placeholder = "http://trunghau0311.ddns.net:16200",
+            Placeholder = "http://game123.ddns.net:16200",
             Keyboard = Keyboard.Url,
             TextColor = Colors.White,
             PlaceholderColor = Colors.Gray,
@@ -108,7 +108,7 @@ public class SettingsPage : ContentPage
         string? address = AppSettings.NormalizeUrl(url.Text);
         if (address == null)
         {
-            error.Text = "Link không hợp lệ, ví dụ: http://trunghau0311.ddns.net:16200";
+            error.Text = "Link không hợp lệ, ví dụ: http://game123.ddns.net:16200";
             error.IsVisible = true;
             return;
         }

@@ -35,6 +35,9 @@ try {
                 $created = true;
                 $_POST = [];  // created: empty form; on an error the form keeps what was typed
             }
+        } elseif ($isAdmin && $action === 'drop_delete') {
+            db()->prepare("DELETE FROM Project_Player34.Webshop_Dungeon_Drop WHERE ID = ?")->execute([(int) ($_POST['id'] ?? 0)]);
+            [$ok, $msg] = [true, 'Đã xóa vật phẩm rớt.'];
         } elseif ($isAdmin && $action === 'event_delete') {
             $id = (int) ($_POST['id'] ?? 0);
             db()->prepare("DELETE FROM Project_Player34.Webshop_Event_Claim WHERE EventID = ?")->execute([$id]);
@@ -98,7 +101,7 @@ function create_giftcode(): array
 }
 
 $tab = (string) ($_GET['tab'] ?? 'config');
-$tabs = ['config' => 'Cấu hình server', 'mail' => 'Gửi thư / vật phẩm', 'notice' => 'Thông báo', 'giftcode' => 'Giftcode', 'event' => 'Sự kiện'];
+$tabs = ['config' => 'Cấu hình server', 'mail' => 'Gửi thư / vật phẩm', 'notice' => 'Thông báo', 'giftcode' => 'Giftcode', 'event' => 'Sự kiện', 'drop' => 'Rớt đồ phó bản'];
 if (!isset($tabs[$tab])) {
     $tab = 'config';
 }
@@ -349,6 +352,87 @@ function load() {
 }
 document.getElementById("nAdd").onclick = function () { addBox({ ID: 0, BeginDate: day(), EndDate: day(1) }); };
 load();
+'); exit; endif; ?>
+
+<?php if ($tab === 'drop'):
+    $hards = [-1 => 'Mọi độ khó', 0 => 'Dễ', 1 => 'Thường', 2 => 'Khó', 3 => 'Anh hùng', 4 => 'Sử thi'];
+    $pves = $drops = [];
+    try {
+        $pves = db()->query("SELECT ID, Name FROM Project_Game34.Pve_Info WHERE Name IS NOT NULL AND Name <> '' ORDER BY Ordering, ID")->fetchAll();
+        $drops = db()->query("SELECT d.*, p.Name AS PveName, g.Name AS ItemName FROM Project_Player34.Webshop_Dungeon_Drop d
+            LEFT JOIN Project_Game34.Pve_Info p ON p.ID = d.PveID LEFT JOIN Project_Game34.Shop_Goods g ON g.TemplateID = d.TemplateID
+            ORDER BY p.Ordering, d.PveID, d.HardLevel, d.ID")->fetchAll();
+    } catch (Throwable $e) {
+        error_log('webshop admin: ' . $e);
+        echo '<p class="msg err">Lỗi: ' . h($e->getMessage()) . '</p>';
+    }
+?>
+<div class="box">
+    <h2>Thêm vật phẩm rớt ở phó bản</h2>
+    <p class="hint">Khi đánh <b>thắng</b> phó bản, mỗi người chơi được thử riêng từng vật phẩm theo tỉ lệ %; trúng thì nhận vào
+        túi phần thưởng của phó bản. Vật phẩm rớt ra <b>không khóa, vĩnh viễn, chưa cường hóa / hợp thành</b>. Danh sách chỉ có
+        bản gốc của vũ khí (không có bản đã cường hóa). Máy chủ game áp dụng thay đổi trong vòng 1 phút.</p>
+    <div class="row">
+        <label>Phó bản <select id="dPve"><option value="0">– chọn –</option>
+            <?php foreach ($pves as $p): ?><option value="<?= (int) $p['ID'] ?>"><?= h($p['Name']) ?> (#<?= (int) $p['ID'] ?>)</option><?php endforeach; ?>
+        </select></label>
+        <label>Độ khó <select id="dHard"><?php foreach ($hards as $k => $v): ?><option value="<?= $k ?>"><?= h($v) ?></option><?php endforeach; ?></select></label>
+    </div>
+    <table class="mailItems">
+        <thead><tr><th></th><th>Vật phẩm</th><th>Số lượng</th><th>Tỉ lệ rớt (%)</th><th></th></tr></thead>
+        <tbody id="dItems"></tbody>
+    </table>
+    <button type="button" id="dSave">Lưu</button>
+    <p class="msg" id="dMsg" hidden></p>
+</div>
+<div class="box"><h2>Chọn vật phẩm</h2><div id="picker"></div></div>
+<div class="box">
+    <h2>Vật phẩm rớt đang cài</h2>
+    <table>
+        <tr><th>Phó bản</th><th>Độ khó</th><th>Vật phẩm</th><th>Số lượng</th><th>Tỉ lệ</th><th></th></tr>
+        <?php foreach ($drops as $d): ?>
+            <tr>
+                <td><?= h($d['PveName'] ?? ('#' . $d['PveID'])) ?></td>
+                <td><?= h($hards[(int) $d['HardLevel']] ?? (string) $d['HardLevel']) ?></td>
+                <td><?= h(($d['ItemName'] ?? '#') . ' (ID ' . $d['TemplateID'] . ')') ?></td>
+                <td><?= (int) $d['Count'] ?></td>
+                <td><?= h(rtrim(rtrim((string) $d['Rate'], '0'), '.')) ?>%</td>
+                <td><form method="post" action="?tab=drop" onsubmit="return confirm('Xóa vật phẩm rớt này?')"><?= csrf_field() ?>
+                    <input type="hidden" name="action" value="drop_delete"><input type="hidden" name="id" value="<?= (int) $d['ID'] ?>">
+                    <button class="link">Xóa</button></form></td>
+            </tr>
+        <?php endforeach; ?>
+    </table>
+</div>
+<?php page_foot('
+var dItems = document.getElementById("dItems"), dMsg = document.getElementById("dMsg");
+function dEmpty() {
+    if (!dItems.querySelector("tr.it")) dItems.innerHTML = "<tr class=\"empty\"><td colspan=\"5\" class=\"hint\">Chưa chọn vật phẩm: bấm vật phẩm ở danh sách bên dưới.</td></tr>";
+}
+dEmpty();
+function addDrop(it) {
+    var empty = dItems.querySelector(".empty"); if (empty) empty.remove();
+    var count = el("input", { type: "number", value: 1, min: 1, max: it.max, class: "n" });
+    var rate = el("input", { type: "number", value: 10, min: 0.001, max: 100, step: "any", class: "n" });
+    var tr = el("tr", { class: "it" }, [
+        el("td", {}, [icon(it, "small")]),
+        el("td", {}, [el("b", { text: it.name }), el("div", { class: "tid", text: "ID " + it.id + " · tối đa " + it.max + "/xấp" })]),
+        el("td", {}, [count]), el("td", {}, [rate]),
+        el("td", {}, [el("button", { type: "button", class: "link", text: "Xóa", onclick: function () { tr.remove(); dEmpty(); } })])]);
+    tr.read = function () { return { id: it.id, count: +count.value || 1, rate: +rate.value || 0 }; };
+    dItems.appendChild(tr);
+    say(dMsg, "Đã thêm " + it.name + ".", true);
+}
+document.getElementById("dSave").onclick = function () {
+    var btn = this, items = Array.prototype.map.call(dItems.querySelectorAll("tr.it"), function (tr) { return tr.read(); });
+    btn.disabled = true;
+    api("drop_add", { pve: +document.getElementById("dPve").value, hard: +document.getElementById("dHard").value, items: items }, true).then(function (r) {
+        btn.disabled = false;
+        say(dMsg, r.ok || r.error, !!r.ok);
+        if (r.ok) setTimeout(function () { location.href = "?tab=drop"; }, 800);
+    });
+};
+itemBrowser(document.getElementById("picker"), { cats: ' . $catsJson . ', onPick: addDrop });
 '); exit; endif; ?>
 
 <?php if ($tab === 'event'):

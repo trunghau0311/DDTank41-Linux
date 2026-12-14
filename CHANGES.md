@@ -27,6 +27,10 @@ once.
 `MatchMoneyRate` and `MatchGoldRate` (x1 to x10, default x1, set on the webshop's GM page, **Cấu hình server**) multiply
 the Xu and Vàng a battle gives: the end of a PVP match, dungeon cards, boxes shot and monsters killed in a battle.
 
+**GM dungeon drops** (webshop GM page, **Rớt đồ phó bản**, table `Project_Player34.Webshop_Dungeon_Drop`): extra items a
+won dungeon gives each player, per dungeon and difficulty, each with its own chance in percent (unbound, permanent, not
+strengthened). The game server re-reads the table once a minute (`Game.Logic/DungeonDropMgr.cs`).
+
 ### Accounts and new characters
 
 - **Sign up with a username and a password only:** "Đăng ký nhanh" on the login page no longer asks for an

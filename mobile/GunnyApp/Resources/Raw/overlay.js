@@ -66,10 +66,31 @@
         g.win.dispatchEvent(ev);
     }
 
+    /**
+     * No phone keyboard in the game: Ruffle focuses its hidden text input (shadow DOM of the player) when a text
+     * field of the game gets the focus (rooms, dungeons...); inputmode="none" makes the browser skip the keyboard.
+     */
+    function noKeyboard(g) {
+        [g.doc, g.player.shadowRoot].forEach(function (root) {
+            if (!root) return;
+            if (!root.__gunnyNoKb) {  // inputs made later: set before the browser decides to show the keyboard
+                root.__gunnyNoKb = true;
+                root.addEventListener('focusin', function (e) {
+                    var t = e.target;
+                    if (t && /^(INPUT|TEXTAREA)$/.test(t.tagName)) t.setAttribute('inputmode', 'none');
+                }, true);
+            }
+            root.querySelectorAll('input, textarea, [contenteditable]').forEach(function (e) {
+                if (e.getAttribute('inputmode') !== 'none') e.setAttribute('inputmode', 'none');
+            });
+        });
+    }
+
     // ---- fit the game to the screen ----
     function fit() {
         var g = findGame(document, null);
         if (!g) return;
+        noKeyboard(g);
         var top = document;
         if (!top.querySelector('meta[name=viewport][data-gunny]')) {
             var old = top.querySelector('meta[name=viewport]');
