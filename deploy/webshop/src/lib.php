@@ -59,7 +59,7 @@ function ensure_tables(PDO $pdo): void
 {
     $pdo->exec("CREATE TABLE IF NOT EXISTS Project_Player34.Webshop_Giftcode (
         Code VARCHAR(32) NOT NULL PRIMARY KEY,
-        Items VARCHAR(2000) NOT NULL,
+        Items TEXT NOT NULL,
         MaxUses INT NOT NULL DEFAULT 0,
         Used INT NOT NULL DEFAULT 0,
         ExpiresAt DATETIME NULL,
@@ -71,6 +71,17 @@ function ensure_tables(PDO $pdo): void
         UsedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (Code, UserName)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Older databases used VARCHAR(2000) for Items; widen it so a giftcode can hold many lines.
+    try {
+        $st = $pdo->prepare("SELECT DATA_TYPE FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = 'Project_Player34' AND TABLE_NAME = 'Webshop_Giftcode' AND COLUMN_NAME = 'Items'");
+        $st->execute();
+        if ($st->fetchColumn() !== 'text') {
+            $pdo->exec("ALTER TABLE Project_Player34.Webshop_Giftcode MODIFY Items TEXT NOT NULL");
+        }
+    } catch (Throwable $e) {
+        error_log('webshop: could not widen Webshop_Giftcode.Items: ' . $e->getMessage());
+    }
     // GM events: every account may claim Items (SendMailByAdmin param) once between StartAt and EndAt.
     $pdo->exec("CREATE TABLE IF NOT EXISTS Project_Player34.Webshop_Event (
         ID INT NOT NULL AUTO_INCREMENT PRIMARY KEY,

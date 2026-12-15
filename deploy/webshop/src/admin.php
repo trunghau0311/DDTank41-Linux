@@ -83,9 +83,8 @@ function create_giftcode(): array
     if (!$items) {
         return [false, 'Hãy nhập ít nhất 1 vật phẩm.'];
     }
-    if (count($items) > 5) {
-        return [false, 'Một thư chứa tối đa 5 vật phẩm.'];
-    }
+    // No item-count cap here: WorldEventMgr.SendItemsToMail splits a long list into
+    // several in-game mails of 5 attachments each.
     $days = (int) ($_POST['days'] ?? 0);
     $expires = $days > 0 ? date('Y-m-d H:i:s', time() + $days * 86400) : null;
     $st = db()->prepare("INSERT INTO Project_Player34.Webshop_Giftcode (Code, Items, MaxUses, ExpiresAt) VALUES (?, ?, ?, ?)");
@@ -508,8 +507,8 @@ itemBrowser(document.getElementById("picker"), { cats: ' . $catsJson . ', onPick
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="create">
         <label>Mã (để trống = tạo ngẫu nhiên) <input name="code" maxlength="32" value="<?= h($_POST['code'] ?? '') ?>"></label>
-        <label>Vật phẩm, mỗi dòng: <code>ID SốLượng [CườngHóa]</code> (tối đa 5 dòng) – bấm vật phẩm ở danh sách bên dưới để thêm
-            <textarea name="items" id="gcItems" rows="5" placeholder="11025 10&#10;7015 1 12"><?= h($_POST['items'] ?? '') ?></textarea></label>
+        <label>Vật phẩm, mỗi dòng: <code>ID SốLượng [CườngHóa]</code> (không giới hạn dòng; quá 5 món game sẽ gửi thành nhiều thư) – bấm vật phẩm ở danh sách bên dưới để thêm
+            <textarea name="items" id="gcItems" rows="8" placeholder="11025 10&#10;7015 1 12"><?= h($_POST['items'] ?? '') ?></textarea></label>
         <div class="row">
             <label>Số lượt dùng tối đa (0 = không giới hạn) <input type="number" name="maxuses" value="<?= (int) ($_POST['maxuses'] ?? 0) ?>" min="0"></label>
             <label>Hết hạn sau số ngày (0 = không hết hạn) <input type="number" name="days" value="<?= (int) ($_POST['days'] ?? 0) ?>" min="0"></label>
@@ -559,7 +558,6 @@ else if (gcItems.value.trim() === "") {
 gcForm.addEventListener("input", gcSave);
 itemBrowser(document.getElementById("picker"), { cats: ' . $catsJson . ', onPick: function (it) {
     var lines = gcItems.value.split(/\r?\n/).filter(function (l) { return l.trim() !== ""; });
-    if (lines.length >= 5) { say(gcMsg, "Giftcode chứa tối đa 5 vật phẩm.", false); return; }
     lines.push(it.id + " 1");
     gcItems.value = lines.join("\n");
     gcSave();
