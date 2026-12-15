@@ -103,6 +103,11 @@ ssh -L 16201:127.0.0.1:16201 tenuser@IP-CUA-PI
 
 Để nguyên cửa sổ đó, mở trình duyệt: `http://127.0.0.1:16201`, đăng nhập bằng `DDTANK_ADMIN_PASSWORD`.
 
+Nếu `docker compose logs game` báo `login failed for user 'ddtank'` và dịch vụ **fighting** không start:
+mật khẩu DB trong `deploy/docker/.env` đang khác mật khẩu user `ddtank` trong MariaDB (hay gặp khi build trên
+máy code rồi upload, hoặc `.env` bị sinh lại). Chạy mục **4** trong `quan_ly_server.cmd`,
+hoặc trên server: `cd ~/DDTank41-Linux && bash deploy/docker/sync-db-password.sh`, rồi `docker compose up -d`.
+
 ---
 
 ## 8. Đổi link CDN (nơi tải hình ảnh và âm thanh)
@@ -134,6 +139,11 @@ docker compose up -d
 ```
 
 Ghi chú:
+- Bộ tài nguyên đã được **nén và đưa vào GitHub** trong `deploy/resource-cache-pack/` (10 phần, mỗi phần ≤90 MB).
+  Khi cài server lần đầu hoặc mỗi lần upload, `quan_ly_server.cmd` tự giải nén vào `deploy/docker/data/resource-cache/`.
+  Server mới clone vì thế không cần gọi CDN từng file (tránh lỗi 404 / mất hình).
+  Có thể tự giải nén bằng `bash deploy/unpack-resource-cache.sh`, hoặc chọn mục **5** trong `quan_ly_server.cmd`
+  nếu server cũ chưa có tài nguyên.
 - Link CDN mới phải có **cùng cấu trúc thư mục** với CDN VNG (vd `image/map/1/icon.png`, `sound/1001.flv`).
 - File đã nằm trong `resource-cache/` luôn được dùng trước, không tải lại từ CDN.
 - **Nên giữ** CDN VNG làm dự phòng: file nào còn thiếu trên Pi sẽ tự tải bổ sung.

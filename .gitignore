@@ -7,7 +7,8 @@
 deploy/.env
 **/appSettings.local.config
 deploy/logs/
-# game art: local resource pack and files cached from Web.ResourceUpstream (third-party assets, do not commit)
+# game art: loose files are not committed (third-party assets); the packed copy in
+# deploy/resource-cache-pack/ IS committed so a fresh clone runs without calling the CDN.
 resource/
 resource-cache/
 /resource-cache

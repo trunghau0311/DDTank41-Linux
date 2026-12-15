@@ -25,7 +25,10 @@ PLINK="$(command -v plink || echo "/c/Program Files/PuTTY/plink.exe")"
 PSCP="$(command -v pscp || echo "/c/Program Files/PuTTY/pscp.exe")"
 [ -x "$PLINK" ] && [ -x "$PSCP" ] || { echo "Khong tim thay PuTTY (plink/pscp). Cai PuTTY: https://www.putty.org"; exit 1; }
 
-BASE="$(git merge-base HEAD origin/main)"
+# Compare against the remote this branch really tracks (github/main here), not the old origin/main:
+# otherwise every upload drags in files from the wrong repository and the server gets mixed code.
+UPSTREAM="$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || true)"
+BASE="$(git merge-base HEAD "${UPSTREAM:-origin/main}" 2>/dev/null || git rev-parse HEAD)"
 
 # Paths that differ only by upper/lower case: Windows keeps one of them, so they always look changed. Skip them.
 COLLIDE="$(git ls-files | tr '[:upper:]' '[:lower:]' | sort | uniq -d)"
@@ -38,6 +41,14 @@ mapfile -t FILES < <( { git diff --name-only --diff-filter=ACMR "$BASE"; git ls-
       if [ -n "$COLLIDE" ] && grep -qxF "$lower" <<<"$COLLIDE"; then continue; fi
       printf '%s\n' "$f"
     done )
+
+# These small helpers must exist on the server even when they were not edited here:
+# one restores the art from the packed cache, one keeps MariaDB's ddtank password in sync
+# with .env before the services start.
+for f in deploy/unpack-resource-cache.sh deploy/docker/sync-db-password.sh; do
+  [ -f "$f" ] || continue
+  if ! printf '%s\n' "${FILES[@]}" | grep -qxF "$f"; then FILES+=("$f"); fi
+done
 
 echo "=== Cac file da sua se upload len ${PI_USER}@${PI_HOST}:~/${PI_DIR} ==="
 if [ ${#FILES[@]} -eq 0 ]; then echo "  (khong co)"; else printf '  %s\n' "${FILES[@]}"; fi
@@ -63,6 +74,10 @@ for p in $SERVICES; do
     || { echo "!!! BUILD LOI o $p - sua loi roi chay lai"; exit 1; }
 done
 find "$PREBUILT" -name '*.pdb' -delete
+# Never ship appSettings.local.config from the code machine: it holds that PC's own MariaDB
+# password and would make Fighting.Service log in with the wrong password on the server.
+# start.sh writes a fresh one from the server's .env when the container starts.
+find "$PREBUILT" -name 'appSettings.local.config' -delete
 echo "=== Build xong ( $(date '+%H:%M:%S') ), dung luong: $(du -sh "$PREBUILT" | cut -f1). Dang nen... ==="
 tar -C "$STAGE/files" -czf "$STAGE/upload.tar" .
 echo "    File nen: $(du -h "$STAGE/upload.tar" | cut -f1)"
@@ -75,10 +90,18 @@ rm -rf deploy/docker/prebuilt
 tar -m -xzf /tmp/ddtank-upload.tar && rm -f /tmp/ddtank-upload.tar
 find . -path ./.git -prune -o -name '*.sh' -type f -exec chmod +x {} +
 echo "=== Da giai nen ${#FILES[@]} file da sua + server da build vao ~/${PI_DIR} ==="
+# A newly cloned server has no game art: extract the pack committed in GitHub.
+if [ -f deploy/unpack-resource-cache.sh ]; then bash deploy/unpack-resource-cache.sh || exit 1; fi
 cd deploy/docker
+if [ ! -f .env ]; then
+  ./init-env.sh '${DDTANK_PUBLIC_URL:-http://127.0.0.1:16200}'
+fi
 if [ -n "${DDTANK_PUBLIC_URL}" ]; then
   sed -i "s#^DDTANK_PUBLIC_URL=.*#DDTANK_PUBLIC_URL=${DDTANK_PUBLIC_URL%/}#" .env && echo "=== Link game: \$(grep ^DDTANK_PUBLIC_URL= .env) ==="
 fi
+# .env can be generated on another machine with a different random DB password.
+# Align MariaDB's ddtank user first, otherwise Fighting.Service exits at startup.
+if [ -f sync-db-password.sh ]; then bash sync-db-password.sh || exit 1; fi
 START="\$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "=== Dong goi image va khoi dong lai server ( \$(date '+%H:%M:%S') ) - log luu o ~/rebuild.log ==="
 echo "    Dong cua so nay thi viec nay VAN CHAY TIEP tren Pi. Xem lai: tail -f ~/rebuild.log"

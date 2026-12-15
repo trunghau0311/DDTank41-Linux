@@ -113,10 +113,17 @@ docker compose exec mariadb sh -c 'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb-du
 
 ## Game art
 
-The art and sound files (about 1 GB) are **not in this repository**. When the client ask for a file, we download it from
-`DDTANK_RESOURCE_UPSTREAM` (default to VNG CDN: `http://gunny.vcdn.vn/`), put it in a cache at `deploy/docker/data/resource-cache/`. 
+The art and sound files are shipped as a **packed copy in this repository**: `deploy/resource-cache-pack/`
+(10 tar.gz parts of ≤90 MB, because GitHub refuses single files over 100 MB). Loose cache files stay ignored.
+`quan_ly_server.cmd` (setup and every upload) unpacks them into `deploy/docker/data/resource-cache/` automatically,
+so a fresh clone works offline and does not have to ask `http://gunny.vcdn.vn/` for every image/sound.
+To unpack by hand: `bash deploy/unpack-resource-cache.sh`. After refreshing the art, rebuild the pack with
+`bash deploy/pack-resource-cache.sh` and push it with `dong_bo_github.cmd`.
 
-If you have your own resource files, put it in `deploy/docker/data/resource`. The order of lookup is:
+Files missing from the pack are fetched from `DDTANK_RESOURCE_UPSTREAM` (default VNG CDN: `http://gunny.vcdn.vn/`)
+and cached in `deploy/docker/data/resource-cache/` as well.
+
+If you have your own resource files, put them in `deploy/docker/data/resource`. The order of lookup is:
 1. Check if file is in `/resource`
 2. Check if file is in `/resource-cache`
 3. Get file from `DDTANK_RESOURCE_UPSTREAM`

@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-rem Menu quan ly server Gunny: doi domain, chon loai server build, upload len server.
+rem Menu quan ly server Gunny: doi domain, chon loai build, upload, sua mat khau DB, giai nen resource-cache.
 cd /d "%~dp0"
 
 rem Tim Git Bash: duong dan mac dinh, ban cai cho user, hoac co trong PATH.

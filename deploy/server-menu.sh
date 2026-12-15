@@ -5,6 +5,8 @@
 #   2. choose the kind of server to build for (ARM64 boards or x64 PCs), with a test build on this PC
 #   3. build on this PC and upload to a server from a saved list (first connection: test, set up the
 #      server if it has no Docker / game code yet, offer to save it), then back to this menu
+#   4. align MariaDB's ddtank password with .env (Fighting.Service fails to start on a mismatch)
+#   5. unpack the resource-cache pack committed in GitHub when a server has no game art
 #   0. quit: the servers keep running
 # Uses deploy/upload-to-pi.sh for the build and upload. Needs Git for Windows, the .NET SDK and PuTTY.
 set -u
@@ -15,7 +17,12 @@ CONF="deploy/server.conf"             # game domain and port (in git)
 LOCAL="deploy/local"                  # this computer only, not in git: servers with passwords, settings
 SERVERS="$LOCAL/servers.txt"          # name|host|port|user|password|folder|rid
 SETTINGS="$LOCAL/settings.txt"
-UPSTREAM_REPO="https://github.com/leduythuccs/DDTank41-Linux.git"
+# The code must come from the same GitHub remote this folder actually syncs with.
+# (Hardcoding the old origin/leduythuccs repo gave the server a different start.sh/.env behaviour.)
+UPSTREAM="$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || true)"
+REMOTE="${UPSTREAM%%/*}"
+UPSTREAM_REPO="$(git remote get-url "$REMOTE" 2>/dev/null || echo 'https://github.com/leduythuccs/DDTank41-Linux.git')"
+BASE_COMMIT="$(git merge-base HEAD "${UPSTREAM:-origin/main}" 2>/dev/null || git rev-parse HEAD)"
 mkdir -p "$LOCAL"
 touch "$SERVERS" "$SETTINGS"
 
@@ -178,6 +185,30 @@ remote() {  # remote "command": runs on the server (first time: PuTTY asks to tr
   "$PLINK" -P "$S_PORT" -no-antispoof -pw "$S_PASS" "$S_USER@$S_HOST" "$1"
 }
 
+# Send a small helper / the packed art to a server only when it is not there yet.
+ensure_remote_script() {  # ensure_remote_script deploy/docker/sync-db-password.sh
+  local f="$1"
+  if remote "test -f ~/'${S_DIR}'/$f && echo HAVE=1 || echo HAVE=0" | tr -d '\r' | grep -q '^HAVE=1$'; then
+    return 0
+  fi
+  echo "Dang gui $f len server..."
+  "$PSCP" -P "$S_PORT" -pw "$S_PASS" -q "$f" "$S_USER@$S_HOST:~/$S_DIR/$f"
+}
+
+ensure_remote_pack() {  # the checksum file means all parts arrived
+  if remote "test -f ~/'${S_DIR}'/deploy/resource-cache-pack/SHA256SUMS && echo HAVE=1 || echo HAVE=0" \
+      | tr -d '\r' | grep -q '^HAVE=1$'; then
+    return 0
+  fi
+  echo "Dang gui ban nen resource-cache len server (co the mat vai phut)..."
+  remote "mkdir -p ~/'${S_DIR}'/deploy/resource-cache-pack" >/dev/null
+  local f
+  for f in deploy/resource-cache-pack/*; do
+    [ -f "$f" ] || continue
+    "$PSCP" -P "$S_PORT" -pw "$S_PASS" -q "$f" "$S_USER@$S_HOST:~/$S_DIR/$f" || return 1
+  done
+}
+
 check_server() {
   echo; echo "=== Ket noi ${S_USER}@${S_HOST}:${S_PORT} ... ==="
   echo "(Lan dau ket noi, PuTTY hoi co tin khoa cua server khong: go y roi Enter)"
@@ -242,7 +273,7 @@ setup_server() {
   sudo_pass="${sudo_pass%$'\r'}"; sudo_pass="${sudo_pass:-$S_PASS}"
   local sudo_q
   sudo_q="$(printf '%s' "$sudo_pass" | sed "s/'/'\\\\''/g")"   # for use inside '...'
-  base="$(git merge-base HEAD origin/main)"   # the original code the uploads are compared with
+  base="$BASE_COMMIT"   # the original code the uploads are compared with (same GitHub remote)
   script="$(mktemp)"
   cat > "$script" <<EOF
 #!/usr/bin/env bash
@@ -270,7 +301,16 @@ fi
 if [ ! -f ~/'${S_DIR}'/deploy/docker/docker-compose.yml ]; then
   echo "--- Tai code game goc"
   git clone -q ${UPSTREAM_REPO} ~/'${S_DIR}'
-  git -C ~/'${S_DIR}' checkout -q ${base} 2>/dev/null || true
+  if ! git -C ~/'${S_DIR}' checkout -q ${base} 2>/dev/null; then
+    echo "!!! Khong checkout duoc ban goc ${base}: server dang dung ma tren GitHub."
+    echo "    (neu can giong may nay, xoa ~/'${S_DIR}' roi setup lai)"
+  fi
+fi
+# A fresh clone has no game art: restore it from the parts committed in GitHub,
+# so the game never has to ask gunny.vcdn.vn for every image/sound.
+if [ -f ~/'${S_DIR}'/deploy/unpack-resource-cache.sh ]; then
+  echo "--- Giai nen resource-cache tu ban da dong goi"
+  bash ~/'${S_DIR}'/deploy/unpack-resource-cache.sh
 fi
 cd ~/'${S_DIR}'/deploy/docker
 chmod +x ./*.sh
@@ -392,6 +432,29 @@ upload() {
   pause
 }
 
+# ---------- 4. DB password ----------
+fix_db_password() {
+  choose_server || return
+  check_server || { pause; return; }
+  echo; echo "=== Dong bo mat khau DB (user ddtank) tren $S_NAME ==="
+  ensure_remote_script deploy/docker/sync-db-password.sh || { echo "!!! Khong gui duoc script len server."; pause; return; }
+  remote "cd ~/'${S_DIR}' && bash deploy/docker/sync-db-password.sh" \
+    || echo "!!! Xem loi o tren (thuong la MARIADB_ROOT_PASSWORD trong .env sai)."
+  pause
+}
+
+# ---------- 5. game art ----------
+unpack_on_server() {
+  choose_server || return
+  check_server || { pause; return; }
+  echo; echo "=== Giai nen resource-cache tren $S_NAME ==="
+  ensure_remote_script deploy/unpack-resource-cache.sh || { echo "!!! Khong gui duoc script len server."; pause; return; }
+  ensure_remote_pack || { echo "!!! Khong gui duoc ban nen resource-cache."; pause; return; }
+  remote "cd ~/'${S_DIR}' && bash deploy/unpack-resource-cache.sh" \
+    || echo "!!! Xem loi o tren."
+  pause
+}
+
 # ---------- main menu ----------
 load_conf
 while true; do
@@ -404,6 +467,8 @@ while true; do
   echo "  1. Doi domain (link) server"
   echo "  2. Chon loai server de build (Raspberry Pi, Orange Pi, Ubuntu x64...)"
   echo "  3. Build va upload len server, chay dich vu"
+  echo "  4. Sua mat khau DB (ddtank) - khi Fighting bao login failed"
+  echo "  5. Giai nen resource-cache tu GitHub len server (neu chua co)"
   echo "  0. Thoat (server van chay)"
   echo
   read -r -p "Chon: " choice || { echo; echo "Khong doc duoc lua chon (stdin da dong). Thoat menu."; exit 0; }
@@ -412,6 +477,8 @@ while true; do
     1) change_domain ;;
     2) choose_build ;;
     3) upload ;;
+    4) fix_db_password ;;
+    5) unpack_on_server ;;
     0) echo "Thoat menu. Cac server van tiep tuc chay."; exit 0 ;;
   esac
 done
