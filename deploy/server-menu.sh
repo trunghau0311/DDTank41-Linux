@@ -141,7 +141,9 @@ new_server() {
   ask "Cong SSH" 22 || return 1; S_PORT="$REPLY"
   ask "User SSH" pi || return 1; S_USER="$REPLY"
   read -r -s -p "Mat khau SSH: " S_PASS || return 1; echo; S_PASS="${S_PASS%$'\r'}"
-  ask "Thu muc game tren server (trong home cua user)" DDTank41-Linux || return 1; S_DIR="$REPLY"
+  ask "Thu muc game tren server (duong dan tuyet doi hoac ten trong home)" DDTank41-Linux || return 1; S_DIR="$REPLY"
+  S_DIR="${S_DIR%/}"
+  [[ "$S_DIR" == /* || "$S_DIR" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "Duong dan khong hop le."; return 1; }
   ask "Dat ten cho server nay" "$S_USER@$S_HOST" || return 1; S_NAME="$REPLY"
   S_NAME="${S_NAME//|/-}"
   [[ "$S_PASS" != *"|"* ]] || { echo "Mat khau co ky tu | : khong luu duoc vao danh sach."; }
@@ -181,42 +183,61 @@ choose_server() {
 }
 
 # ---------- server check / first setup ----------
+# S_DIR may be an absolute path (/opt/DDTank41-Linux) or a folder name under the user's home.
+# Keep "~" unquoted in remote shell commands so the server expands it, not this PC.
+remote_path() {
+  case "$S_DIR" in
+    /*) printf "'%s'" "$S_DIR" ;;
+    *)  printf "~/'%s'" "$S_DIR" ;;
+  esac
+}
+remote_scp_dir() {
+  case "$S_DIR" in
+    /*) printf '%s' "$S_DIR" ;;
+    *)  printf '~/%s' "$S_DIR" ;;
+  esac
+}
+
 remote() {  # remote "command": runs on the server (first time: PuTTY asks to trust the server's key, type y)
   "$PLINK" -P "$S_PORT" -no-antispoof -pw "$S_PASS" "$S_USER@$S_HOST" "$1"
 }
 
 # Send a small helper / the packed art to a server only when it is not there yet.
 ensure_remote_script() {  # ensure_remote_script deploy/docker/sync-db-password.sh
-  local f="$1"
-  if remote "test -f ~/'${S_DIR}'/$f && echo HAVE=1 || echo HAVE=0" | tr -d '\r' | grep -q '^HAVE=1$'; then
+  local f="$1" rp
+  rp="$(remote_path)"
+  if remote "test -f $rp/$f && echo HAVE=1 || echo HAVE=0" | tr -d '\r' | grep -q '^HAVE=1$'; then
     return 0
   fi
   echo "Dang gui $f len server..."
-  "$PSCP" -P "$S_PORT" -pw "$S_PASS" -q "$f" "$S_USER@$S_HOST:~/$S_DIR/$f"
+  "$PSCP" -P "$S_PORT" -pw "$S_PASS" -q "$f" "$S_USER@$S_HOST:$(remote_scp_dir)/$f"
 }
 
 ensure_remote_pack() {  # the checksum file means all parts arrived
-  if remote "test -f ~/'${S_DIR}'/deploy/resource-cache-pack/SHA256SUMS && echo HAVE=1 || echo HAVE=0" \
+  local rp
+  rp="$(remote_path)"
+  if remote "test -f $rp/deploy/resource-cache-pack/SHA256SUMS && echo HAVE=1 || echo HAVE=0" \
       | tr -d '\r' | grep -q '^HAVE=1$'; then
     return 0
   fi
-  echo "Dang gui ban nen resource-cache len server (co the mat vai phut)..."
-  remote "mkdir -p ~/'${S_DIR}'/deploy/resource-cache-pack" >/dev/null
+  echo "Dang gui ban nen resource-cache len server (co may phut)..."
+  remote "mkdir -p $rp/deploy/resource-cache-pack" >/dev/null
   local f
   for f in deploy/resource-cache-pack/*; do
     [ -f "$f" ] || continue
-    "$PSCP" -P "$S_PORT" -pw "$S_PASS" -q "$f" "$S_USER@$S_HOST:~/$S_DIR/$f" || return 1
+    "$PSCP" -P "$S_PORT" -pw "$S_PASS" -q "$f" "$S_USER@$S_HOST:$(remote_scp_dir)/$f" || return 1
   done
 }
 
 check_server() {
   echo; echo "=== Ket noi ${S_USER}@${S_HOST}:${S_PORT} ... ==="
   echo "(Lan dau ket noi, PuTTY hoi co tin khoa cua server khong: go y roi Enter)"
-  local out
+  local out rp
+  rp="$(remote_path)"
   out="$(remote "echo ARCH=\$(uname -m); command -v docker >/dev/null && echo DOCKER=1 || echo DOCKER=0; \
 docker ps >/dev/null 2>&1 && echo DOCKERPERM=1 || echo DOCKERPERM=0; \
-test -f ~/'${S_DIR}'/deploy/docker/docker-compose.yml && echo REPO=1 || echo REPO=0; \
-test -f ~/'${S_DIR}'/deploy/docker/.env && echo ENV=1 || echo ENV=0; \
+test -f $rp/deploy/docker/docker-compose.yml && echo REPO=1 || echo REPO=0; \
+test -f $rp/deploy/docker/.env && echo ENV=1 || echo ENV=0; \
 echo MEM=\$(awk '/MemTotal/{print int(\$2/1024)}' /proc/meminfo); . /etc/os-release 2>/dev/null; echo OS=\$PRETTY_NAME" | tr -d '\r')"
   if ! grep -q '^ARCH=' <<<"$out"; then
     echo "!!! Khong ket noi duoc (sai dia chi, cong, user hoac mat khau, hoac server tat)."
@@ -261,14 +282,15 @@ echo MEM=\$(awk '/MemTotal/{print int(\$2/1024)}' /proc/meminfo); . /etc/os-rele
   echo "Server chua san sang:"
   [ "$docker" = 1 ] || echo "  - chua cai Docker"
   [ "$docker" = 1 ] && [ "$perm" = 0 ] && echo "  - user $S_USER chua co quyen dung Docker"
-  [ "$repo" = 1 ] || echo "  - chua co code game o ~/$S_DIR"
+  [ "$repo" = 1 ] || echo "  - chua co code game o $(remote_path)"
   [ "$env" = 1 ] || echo "  - chua co file cau hinh deploy/docker/.env (mat khau database, admin)"
   yes_no "Cai dat tu dong ngay bay gio? (can mat khau sudo, mat vai phut)" Y || return 1
   setup_server "$mem"
 }
 
 setup_server() {
-  local mem="$1" sudo_pass base script
+  local mem="$1" sudo_pass base script rp
+  rp="$(remote_path)"
   read -r -s -p "Mat khau sudo cua $S_USER (Enter = giong mat khau SSH): " sudo_pass || return 1; echo
   sudo_pass="${sudo_pass%$'\r'}"; sudo_pass="${sudo_pass:-$S_PASS}"
   local sudo_q
@@ -298,21 +320,26 @@ if [ "${mem:-0}" -lt 3500 ] && [ "\$(awk '/SwapTotal/{print \$2}' /proc/meminfo)
   sudo_ fallocate -l 2G /swapfile && sudo_ chmod 600 /swapfile && sudo_ mkswap /swapfile >/dev/null && sudo_ swapon /swapfile
   sudo_ sh -c "echo '/swapfile none swap sw 0 0' >> /etc/fstab"
 fi
-if [ ! -f ~/'${S_DIR}'/deploy/docker/docker-compose.yml ]; then
+if [ '${S_DIR}' != '${S_DIR#/}' ]; then
+  echo "--- Thu muc ${S_DIR}: tao va cap quyen cho \$USER (can sudo)"
+  sudo_ mkdir -p '${S_DIR}'
+  sudo_ chown -R "\$USER" '${S_DIR}'
+fi
+if [ ! -f ${rp}/deploy/docker/docker-compose.yml ]; then
   echo "--- Tai code game goc"
-  git clone -q ${UPSTREAM_REPO} ~/'${S_DIR}'
-  if ! git -C ~/'${S_DIR}' checkout -q ${base} 2>/dev/null; then
+  git clone -q ${UPSTREAM_REPO} ${rp}
+  if ! git -C ${rp} checkout -q ${base} 2>/dev/null; then
     echo "!!! Khong checkout duoc ban goc ${base}: server dang dung ma tren GitHub."
-    echo "    (neu can giong may nay, xoa ~/'${S_DIR}' roi setup lai)"
+    echo "    (neu can giong may nay, xoa ${rp} roi setup lai)"
   fi
 fi
 # A fresh clone has no game art: restore it from the parts committed in GitHub,
 # so the game never has to ask gunny.vcdn.vn for every image/sound.
-if [ -f ~/'${S_DIR}'/deploy/unpack-resource-cache.sh ]; then
+if [ -f ${rp}/deploy/unpack-resource-cache.sh ]; then
   echo "--- Giai nen resource-cache tu ban da dong goi"
-  bash ~/'${S_DIR}'/deploy/unpack-resource-cache.sh
+  bash ${rp}/deploy/unpack-resource-cache.sh
 fi
-cd ~/'${S_DIR}'/deploy/docker
+cd ${rp}/deploy/docker
 chmod +x ./*.sh
 if [ ! -f .env ]; then
   ./init-env.sh 'http://${GAME_DOMAIN}:${GAME_PORT}'
@@ -438,7 +465,7 @@ fix_db_password() {
   check_server || { pause; return; }
   echo; echo "=== Dong bo mat khau DB (user ddtank) tren $S_NAME ==="
   ensure_remote_script deploy/docker/sync-db-password.sh || { echo "!!! Khong gui duoc script len server."; pause; return; }
-  remote "cd ~/'${S_DIR}' && bash deploy/docker/sync-db-password.sh" \
+  remote "cd $(remote_path) && bash deploy/docker/sync-db-password.sh" \
     || echo "!!! Xem loi o tren (thuong la MARIADB_ROOT_PASSWORD trong .env sai)."
   pause
 }
@@ -450,7 +477,7 @@ unpack_on_server() {
   echo; echo "=== Giai nen resource-cache tren $S_NAME ==="
   ensure_remote_script deploy/unpack-resource-cache.sh || { echo "!!! Khong gui duoc script len server."; pause; return; }
   ensure_remote_pack || { echo "!!! Khong gui duoc ban nen resource-cache."; pause; return; }
-  remote "cd ~/'${S_DIR}' && bash deploy/unpack-resource-cache.sh" \
+  remote "cd $(remote_path) && bash deploy/unpack-resource-cache.sh" \
     || echo "!!! Xem loi o tren."
   pause
 }

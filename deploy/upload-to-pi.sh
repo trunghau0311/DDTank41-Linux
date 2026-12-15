@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
 # Compile the servers on this PC for the Raspberry Pi (dotnet publish -r linux-arm64), upload them together with
-# the files changed in this folder (compared with the original GitHub code, origin/main), then on the Pi only
+# the files changed in this folder (compared with the GitHub remote this branch tracks), then on the Pi only
 # package them into the Docker image (deploy/docker/Dockerfile.prebuilt) and restart the server.
 # Run from Windows with upload_pi.cmd (needs Git for Windows, the .NET SDK and PuTTY: plink, pscp).
 #
-#   DDTANK_PUBLIC_URL (e.g. http://game123.ddns.net:16200), if set, replaces the game link in the Pi's .env.
+#   DDTANK_PUBLIC_URL (e.g. http://vlcm.ddns.net:16200), if set, replaces the game link in the Pi's .env.
 #   PI_HOST, PI_USER, PI_PORT, PI_DIR, PI_RID can be set in the environment to override the defaults below.
 set -euo pipefail
 
 PI_HOST="${PI_HOST:-192.168.70.230}"
 PI_USER="${PI_USER:-pi}"
 PI_PORT="${PI_PORT:-22}"
-PI_DIR="${PI_DIR:-DDTank41-Linux}"            # relative to the Pi user's home folder
+PI_DIR="${PI_DIR:-DDTank41-Linux}"            # absolute path (/opt/DDTank41-Linux) or folder under the user's home
+PI_DIR="${PI_DIR%/}"
+[[ -n "$PI_DIR" && "$PI_DIR" != *"'"* ]] || { echo "PI_DIR khong hop le (khong chua dau nhay don)."; exit 1; }
+# Quotes stay literal in the generated build-on-pi.sh, so the Pi shell interprets them there.
+if [[ "$PI_DIR" == /* ]]; then
+  REMOTE_CD="'$PI_DIR'"; SCP_DIR="$PI_DIR"
+else
+  REMOTE_CD="~/'${PI_DIR}'"; SCP_DIR="~/${PI_DIR}"
+fi
 PI_RID="${PI_RID:-linux-arm64}"               # Raspberry Pi 4/5 with a 64-bit OS
 DDTANK_PUBLIC_URL="${DDTANK_PUBLIC_URL:-}"
 [[ -z "$DDTANK_PUBLIC_URL" || "$DDTANK_PUBLIC_URL" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$ ]] \
@@ -50,7 +58,7 @@ for f in deploy/unpack-resource-cache.sh deploy/docker/sync-db-password.sh; do
   if ! printf '%s\n' "${FILES[@]}" | grep -qxF "$f"; then FILES+=("$f"); fi
 done
 
-echo "=== Cac file da sua se upload len ${PI_USER}@${PI_HOST}:~/${PI_DIR} ==="
+echo "=== Cac file da sua se upload len ${PI_USER}@${PI_HOST}:${SCP_DIR} ==="
 if [ ${#FILES[@]} -eq 0 ]; then echo "  (khong co)"; else printf '  %s\n' "${FILES[@]}"; fi
 echo
 
@@ -85,11 +93,11 @@ echo "    File nen: $(du -h "$STAGE/upload.tar" | cut -f1)"
 cat > "$STAGE/build-on-pi.sh" <<EOF
 #!/usr/bin/env bash
 set -u
-cd ~/${PI_DIR} || { echo "Khong thay thu muc ~/${PI_DIR} tren Pi"; exit 1; }
+cd ${REMOTE_CD} || { echo "Khong thay thu muc ${REMOTE_CD} tren Pi"; exit 1; }
 rm -rf deploy/docker/prebuilt
 tar -m -xzf /tmp/ddtank-upload.tar && rm -f /tmp/ddtank-upload.tar
 find . -path ./.git -prune -o -name '*.sh' -type f -exec chmod +x {} +
-echo "=== Da giai nen ${#FILES[@]} file da sua + server da build vao ~/${PI_DIR} ==="
+echo "=== Da giai nen ${#FILES[@]} file da sua + server da build vao ${REMOTE_CD} ==="
 # A newly cloned server has no game art: extract the pack committed in GitHub.
 if [ -f deploy/unpack-resource-cache.sh ]; then bash deploy/unpack-resource-cache.sh || exit 1; fi
 cd deploy/docker
