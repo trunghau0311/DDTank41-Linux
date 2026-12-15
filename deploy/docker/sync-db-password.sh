@@ -16,7 +16,8 @@ set -a; . ./.env; set +a
 : "${DDTANK_DB_PASSWORD:?set DDTANK_DB_PASSWORD in .env}"
 : "${MARIADB_ROOT_PASSWORD:?set MARIADB_ROOT_PASSWORD in .env}"
 
-if ! docker compose ps --status running mariadb 2>/dev/null | grep -q mariadb; then
+cid="$(docker compose ps -q mariadb 2>/dev/null || true)"
+if [ -z "$cid" ] || ! docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null | grep -q true; then
   echo "MariaDB chua chay: se tao user ddtank voi mat khau trong .env lan dau khoi dong."
   exit 0
 fi
