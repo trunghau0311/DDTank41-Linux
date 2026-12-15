@@ -237,17 +237,19 @@ check_server() {
   out="$(remote "echo ARCH=\$(uname -m); command -v docker >/dev/null && echo DOCKER=1 || echo DOCKER=0; \
 docker ps >/dev/null 2>&1 && echo DOCKERPERM=1 || echo DOCKERPERM=0; \
 test -f $rp/deploy/docker/docker-compose.yml && echo REPO=1 || echo REPO=0; \
+test -f $rp/DDTank41-Linux/deploy/docker/docker-compose.yml && echo CHILD=1 || echo CHILD=0; \
 test -f $rp/deploy/docker/.env && echo ENV=1 || echo ENV=0; \
 echo MEM=\$(awk '/MemTotal/{print int(\$2/1024)}' /proc/meminfo); . /etc/os-release 2>/dev/null; echo OS=\$PRETTY_NAME" | tr -d '\r')"
   if ! grep -q '^ARCH=' <<<"$out"; then
     echo "!!! Khong ket noi duoc (sai dia chi, cong, user hoac mat khau, hoac server tat)."
     return 1
   fi
-  local arch docker perm repo env mem os rid
+  local arch docker perm repo child env mem os rid
   arch="$(grep -m1 '^ARCH=' <<<"$out" | cut -d= -f2)"
   docker="$(grep -m1 '^DOCKER=' <<<"$out" | cut -d= -f2)"
   perm="$(grep -m1 '^DOCKERPERM=' <<<"$out" | cut -d= -f2)"
   repo="$(grep -m1 '^REPO=' <<<"$out" | cut -d= -f2)"
+  child="$(grep -m1 '^CHILD=' <<<"$out" | cut -d= -f2)"
   env="$(grep -m1 '^ENV=' <<<"$out" | cut -d= -f2)"
   mem="$(grep -m1 '^MEM=' <<<"$out" | cut -d= -f2)"
   os="$(grep -m1 '^OS=' <<<"$out" | cut -d= -f2-)"
@@ -283,6 +285,10 @@ echo MEM=\$(awk '/MemTotal/{print int(\$2/1024)}' /proc/meminfo); . /etc/os-rele
   [ "$docker" = 1 ] || echo "  - chua cai Docker"
   [ "$docker" = 1 ] && [ "$perm" = 0 ] && echo "  - user $S_USER chua co quyen dung Docker"
   [ "$repo" = 1 ] || echo "  - chua co code game o $(remote_path)"
+  if [ "$repo" = 0 ] && [ "${child:-0}" = 1 ]; then
+    echo "    -> Tim thay code o ${S_DIR%/}/DDTank41-Linux. Hay nhap duong dan do;"
+    echo "       khong phai thu muc cha. Sua truong thu muc (truong so 6) trong deploy/local/servers.txt."
+  fi
   [ "$env" = 1 ] || echo "  - chua co file cau hinh deploy/docker/.env (mat khau database, admin)"
   yes_no "Cai dat tu dong ngay bay gio? (can mat khau sudo, mat vai phut)" Y || return 1
   setup_server "$mem"
@@ -323,7 +329,7 @@ fi
 if [ '${S_DIR}' != '${S_DIR#/}' ]; then
   echo "--- Thu muc ${S_DIR}: tao va cap quyen cho \$USER (can sudo)"
   sudo_ mkdir -p '${S_DIR}'
-  sudo_ chown -R "\$USER" '${S_DIR}'
+  sudo_ chown "\$USER" '${S_DIR}'
 fi
 if [ ! -f ${rp}/deploy/docker/docker-compose.yml ]; then
   echo "--- Tai code game goc"
