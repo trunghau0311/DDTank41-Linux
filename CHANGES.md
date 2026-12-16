@@ -24,8 +24,12 @@ once.
 | `SkipCheckCode` | The anti-bot captcha ("pick the number") never shows. It used to appear now and then when starting a ranked match, moving items into the store or disbanding a guild. | off |
 | `BotMatchIgnoreAimTime` | In matches against bots, the time spent aiming does not delay your next turn (bots never paid it). | off |
 
-`MatchMoneyRate` and `MatchGoldRate` (x1 to x10, default x1, set on the webshop's GM page, **Cấu hình server**) multiply
-the Xu and Vàng a battle gives: the end of a PVP match, dungeon cards, boxes shot and monsters killed in a battle.
+`MatchMoneyRate`, `MatchGoldRate`, and `MatchExperienceRate` (x1 to x10, default x1, set on the webshop's GM page,
+**Cấu hình server**) multiply the Xu, Vàng, and experience awarded at the end of a battle. The Xu and Vàng rates also
+apply to dungeon cards, boxes shot, and monsters killed in a battle.
+
+Webshop giftcodes can be redeemed from the Type 10 activity code field in the game lobby as well as the webshop player
+tab. Both routes share the same per-account and maximum-use limits.
 
 **GM dungeon drops** (webshop GM page, **Rớt đồ phó bản**, table `Project_Player34.Webshop_Dungeon_Drop`): extra items a
 won dungeon gives each player, per dungeon and difficulty, each with its own chance in percent (unbound, permanent, not

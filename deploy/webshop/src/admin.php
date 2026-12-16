@@ -168,12 +168,13 @@ $options = [
     <p class="msg" id="cfgMsg" hidden></p>
 </div>
 <div class="box">
-    <h2>Hệ số Xu / Vàng nhận từ trận đấu</h2>
-    <p class="hint">Nhân số Xu / Vàng nhận được khi đánh xong trận PVP, lật thẻ cuối phó bản, bắn hộp và hạ quái trong trận
-        (x1 = như gốc, tối đa x10). Có hiệu lực ngay; trận PVP đang đánh dở áp dụng từ trận sau.</p>
+    <h2>Hệ số Xu / Vàng / Kinh nghiệm nhận từ trận đấu</h2>
+    <p class="hint">Nhân số Xu / Vàng / Kinh nghiệm nhận được khi kết thúc trận (x1 = như gốc, tối đa x10).
+        Có hiệu lực ngay; trận đang đánh dở áp dụng từ trận sau.</p>
     <div class="row">
         <label>Xu x <input type="number" id="MatchMoneyRate" class="gameRate" min="1" max="10" value="1" disabled></label>
         <label>Vàng x <input type="number" id="MatchGoldRate" class="gameRate" min="1" max="10" value="1" disabled></label>
+        <label>Kinh nghiệm x <input type="number" id="MatchExperienceRate" class="gameRate" min="1" max="10" value="1" disabled></label>
         <button type="button" id="rateSave" disabled>Lưu hệ số</button>
     </div>
     <p class="msg" id="rateMsg" hidden></p>

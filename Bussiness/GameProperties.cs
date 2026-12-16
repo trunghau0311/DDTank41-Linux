@@ -298,6 +298,10 @@ namespace Bussiness
         [ConfigPropertyAttribute("MatchGoldRate", "MatchGoldRate", 1)]
         public static int MatchGoldRate;
 
+        /// <summary>Multiplier of the experience a battle gives at the end of the match.</summary>
+        [ConfigPropertyAttribute("MatchExperienceRate", "MatchExperienceRate", 1)]
+        public static int MatchExperienceRate;
+
         /// <summary>value times rate; a rate under 1 (missing or wrong setting) counts as 1.</summary>
         public static int MatchRate(int value, int rate)
         {

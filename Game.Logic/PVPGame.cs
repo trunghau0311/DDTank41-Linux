@@ -491,7 +491,7 @@ namespace Game.Logic
                         string noticePVP = string.Format("Bạn nhận được {0} xu, {2} lễ kim & {1} exp khi chiến đấu.", new object[3]
                         {
                             moneyPVP,
-                            expPVP,
+                            GameProperties.MatchRate(expPVP, GameProperties.MatchExperienceRate),
                             giftPVP
                         });
                         p.PlayerDetail.SendHideMessage(noticePVP);
@@ -518,6 +518,7 @@ namespace Game.Logic
                     num4 += 10;
                     val1++;
                 }
+                num4 = GameProperties.MatchRate(num4, GameProperties.MatchExperienceRate);
                 p.GainGP = p.PlayerDetail.AddGP(num4);
                 p.GainOffer = p.PlayerDetail.AddOffer(val1);
                 p.CanTakeOut = ((p.Team == 1) ? canRedTakeOut : canBlueTakeOut);

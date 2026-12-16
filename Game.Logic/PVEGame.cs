@@ -840,6 +840,7 @@ namespace Game.Logic
                 {
                     num += num * item2.FightBuffers.ConsortionAddPercentGoldOrGP / 100;
                 }
+                num = GameProperties.MatchRate(num, GameProperties.MatchExperienceRate);
                 int num2 = CalculateScore(item2);
                 m_missionAI.CalculateScoreGrade(item2.TotalAllScore);
                 item2.CanTakeOut = BossCardCount;
@@ -1083,6 +1084,7 @@ namespace Game.Logic
                     player2.OnPlayerClearBuffSkillPet();
                     //player2.PlayerDetail.ClearFightBuffOneMatch();
                     int gp = CalculateExperience(player2);
+                    gp = GameProperties.MatchRate(gp, GameProperties.MatchExperienceRate);
                     int num2 = CalculateScore(player2);
                     m_missionAI.CalculateScoreGrade(player2.TotalAllScore);
                     if (player2.CurrentIsHitTarget)

@@ -323,7 +323,7 @@ hoặc `docker compose up -d --build`.
 
 | Trang | Địa chỉ | Dùng cho |
 |---|---|---|
-| Webshop – tab **Người chơi** | `http://game123.ddns.net:16210/` | Đăng nhập bằng tài khoản game; duyệt vật phẩm theo loại (có hình), giới tính (Nam/Nữ/Dùng chung) hoặc tìm theo tên/ID, xem chỉ số và mô tả; chọn tối đa 5 món vào giỏ rồi nhận chung 1 thư (miễn phí); nhập giftcode |
+| Webshop – tab **Người chơi** | `http://game123.ddns.net:16210/` | Đăng nhập bằng tài khoản game; duyệt vật phẩm theo loại (có hình), giới tính (Nam/Nữ/Dùng chung) hoặc tìm theo tên/ID, xem chỉ số và mô tả; chọn tối đa 5 món vào giỏ rồi nhận chung 1 thư (miễn phí); nhập giftcode ở đây hoặc trong ô mã hoạt động Type 10 ở sảnh game |
 | Webshop – tab **GM** | `http://game123.ddns.net:16210/admin.php` | Mật khẩu = `DDTANK_ADMIN_PASSWORD`. Đủ chức năng trang admin 16201: cấu hình server (bật/tắt tùy chọn game), gửi thư + tối đa 5 vật phẩm (số lượng, hạn, cường hóa, hợp thành, khóa) hoặc Xu/Vàng/Lễ kim/Huân chương cho bất kỳ người chơi, thông báo máy chủ; hệ số Xu/Vàng nhận từ trận đấu (x1–x10); tạo / xóa giftcode (bấm vật phẩm để thêm, không mất nội dung đã nhập); tạo / xóa **sự kiện** (tên, thời gian, tối đa 20 vật phẩm với đủ thông số từng món; người chơi bấm *Nhận* ở tab Người chơi, mỗi tài khoản 1 lần); **rớt đồ phó bản** (chọn phó bản, độ khó, vật phẩm, số lượng, tỉ lệ %; rớt ra không khóa, vĩnh viễn, chưa cường hóa). Danh sách vật phẩm lọc được theo **nguồn** (Shop, Rơi đồ, Phó bản, Nhiệm vụ...) |
 
 - Vật phẩm gửi vào **thư trong game**, vĩnh viễn, không trừ xu. Người đang online nhận thư ngay.
@@ -333,5 +333,5 @@ hoặc `docker compose up -d --build`.
   - `WEBSHOP_DAILY_LIMIT=20`: mỗi tài khoản nhận tối đa 20 lần/ngày (mặc định 0 = không giới hạn).
   - `WEBSHOP_MAX_STRENGTHEN=12`: cấp cường hóa cao nhất được chọn (0–15).
   - `DDTANK_WEBSHOP_BIND=127.0.0.1`: tắt webshop với bên ngoài.
-- Giftcode: mỗi dòng `ID SốLượng [CườngHóa]`, tối đa 5 vật phẩm; mỗi tài khoản dùng 1 mã 1 lần.
+- Giftcode: mỗi dòng `ID SốLượng [CườngHóa]`, không giới hạn số dòng; quà nhiều hơn 5 món được chia thành nhiều thư. Người chơi nhập ở webshop hoặc ô mã hoạt động Type 10 trong game; mỗi tài khoản dùng 1 mã 1 lần.
 - Lịch sử nhận đồ: bảng `Project_Player34.Webshop_Log`.

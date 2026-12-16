@@ -344,11 +344,12 @@ namespace GameAdmin.Web
             }
         }
 
-        /// <summary>The whole-number Server_Config settings the webshop GM page can set: Xu and Vàng multipliers of battles.</summary>
+        /// <summary>The whole-number Server_Config settings the webshop GM page can set: battle Xu, Vàng, and experience multipliers.</summary>
         private static readonly string[] GameRates =
         {
             nameof(GameProperties.MatchMoneyRate),
             nameof(GameProperties.MatchGoldRate),
+            nameof(GameProperties.MatchExperienceRate),
         };
 
         public const int MaxGameRate = 10;
