@@ -235,27 +235,6 @@ try {
             $d = rpc('SetGameRate', ['Name' => (string) ($in['name'] ?? ''), 'Value' => (int) ($in['value'] ?? 1)]);
             out(['saved' => !empty($d['Saved']), 'reloaded' => !empty($d['Reloaded'])]);
 
-        case 'event_create':
-            $name = trim((string) ($in['name'] ?? ''));
-            $start = strtotime((string) ($in['start'] ?? '')) ?: time();
-            $end = trim((string) ($in['end'] ?? '')) !== '' ? strtotime((string) $in['end']) : null;
-            if ($name === '' || mb_strlen($name) > 100) {
-                out(['error' => 'Hãy nhập tên sự kiện (tối đa 100 ký tự).']);
-            }
-            if ($end === false || ($end !== null && $end <= $start)) {
-                out(['error' => 'Thời gian kết thúc phải sau thời gian bắt đầu.']);
-            }
-            [$error, $param] = mail_items((array) ($in['items'] ?? []), 20);
-            if ($error === null && !$param) {
-                $error = 'Hãy chọn ít nhất 1 vật phẩm.';
-            }
-            if ($error !== null) {
-                out(['error' => $error]);
-            }
-            db()->prepare("INSERT INTO Project_Player34.Webshop_Event (Name, Items, StartAt, EndAt) VALUES (?, ?, ?, ?)")
-                ->execute([$name, implode('|', $param), date('Y-m-d H:i:s', $start), $end === null ? null : date('Y-m-d H:i:s', $end)]);
-            out(['ok' => "Đã tạo sự kiện \"$name\": " . param_names(implode('|', $param))]);
-
         case 'quest_list':
             $quests = db()->query("SELECT q.ID, q.QuestID AS CategoryID, COALESCE(q.Title, '') AS Title,
                     q.NeedMinLevel, q.NeedMaxLevel

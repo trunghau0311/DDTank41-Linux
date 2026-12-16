@@ -29,18 +29,20 @@ try {
             header('Location: admin.php');
             exit;
         } elseif ($isAdmin && $action === 'drop_delete') {
-            db()->prepare("DELETE FROM Project_Player34.Webshop_Dungeon_Drop WHERE ID = ?")->execute([(int) ($_POST['id'] ?? 0)]);
-            [$resourceOk, $resourceWarning] = rebuild_request_resource('LoadPVEItems');
-            $msg = 'Đã xóa vật phẩm rớt.';
-            if (!$resourceOk) {
-                $msg .= ' ' . $resourceWarning;
+            $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['ids'] ?? [])), fn(int $id) => $id > 0)));
+            if (!$ids) {
+                $msg = 'Chưa chọn vật phẩm rớt nào để xóa.';
+            } else {
+                $st = db()->prepare("DELETE FROM Project_Player34.Webshop_Dungeon_Drop WHERE ID IN ("
+                    . implode(',', array_fill(0, count($ids), '?')) . ")");
+                $st->execute($ids);
+                [$resourceOk, $resourceWarning] = rebuild_request_resource('LoadPVEItems');
+                $msg = 'Đã xóa ' . $st->rowCount() . ' vật phẩm rớt.';
+                if (!$resourceOk) {
+                    $msg .= ' ' . $resourceWarning;
+                }
+                $ok = true;
             }
-            $ok = true;
-        } elseif ($isAdmin && $action === 'event_delete') {
-            $id = (int) ($_POST['id'] ?? 0);
-            db()->prepare("DELETE FROM Project_Player34.Webshop_Event_Claim WHERE EventID = ?")->execute([$id]);
-            db()->prepare("DELETE FROM Project_Player34.Webshop_Event WHERE ID = ?")->execute([$id]);
-            [$ok, $msg] = [true, "Đã xóa sự kiện #$id."];
         }
     }
 } catch (Throwable $e) {
@@ -49,7 +51,7 @@ try {
 }
 
 $tab = (string) ($_GET['tab'] ?? 'config');
-$tabs = ['config' => 'Cấu hình server', 'mail' => 'Gửi thư / vật phẩm', 'notice' => 'Thông báo', 'quest' => 'Nhiệm vụ', 'event' => 'Sự kiện', 'drop' => 'Rớt đồ phó bản'];
+$tabs = ['config' => 'Cấu hình server', 'mail' => 'Gửi thư / vật phẩm', 'notice' => 'Thông báo', 'quest' => 'Nhiệm vụ', 'drop' => 'Rớt đồ phó bản'];
 if (!isset($tabs[$tab])) {
     $tab = 'config';
 }
@@ -362,23 +364,53 @@ load();
     <p class="msg" id="dMsg" hidden></p>
 </div>
 <div class="box"><h2>Chọn vật phẩm</h2><div id="picker"></div></div>
+<?php
+    // phó bản -> độ khó -> các dòng, giữ thứ tự của truy vấn
+    $groups = [];
+    foreach ($drops as $d) {
+        $groups[(int) $d['PveID']]['name'] = $d['PveName'] ?? ('#' . $d['PveID']);
+        $groups[(int) $d['PveID']]['hards'][(int) $d['HardLevel']][] = $d;
+    }
+?>
 <div class="box">
     <h2>Vật phẩm rớt đang cài</h2>
-    <table>
-        <tr><th>Phó bản</th><th>Độ khó</th><th>Vật phẩm</th><th>Số lượng</th><th>Tỉ lệ</th><th></th></tr>
-        <?php foreach ($drops as $d): ?>
-            <tr>
-                <td><?= h($d['PveName'] ?? ('#' . $d['PveID'])) ?></td>
-                <td><?= h($hards[(int) $d['HardLevel']] ?? (string) $d['HardLevel']) ?></td>
-                <td><?= h(($d['ItemName'] ?? '#') . ' (ID ' . $d['TemplateID'] . ')') ?></td>
-                <td><?= (int) $d['Count'] ?></td>
-                <td><?= h(rtrim(rtrim((string) $d['Rate'], '0'), '.')) ?>%</td>
-                <td><form method="post" action="?tab=drop" onsubmit="return confirm('Xóa vật phẩm rớt này?')"><?= csrf_field() ?>
-                    <input type="hidden" name="action" value="drop_delete"><input type="hidden" name="id" value="<?= (int) $d['ID'] ?>">
-                    <button class="link">Xóa</button></form></td>
-            </tr>
+    <?php if (!$groups): ?>
+        <p class="hint">Chưa cài vật phẩm rớt nào.</p>
+    <?php else: ?>
+    <form method="post" action="?tab=drop" id="dropList">
+        <?= csrf_field() ?><input type="hidden" name="action" value="drop_delete">
+        <div class="row dropTools">
+            <label><input type="checkbox" class="dPick" data-scope="all"> Chọn tất cả</label>
+            <button type="button" class="link" id="dOpenAll">Mở hết</button>
+            <button type="button" class="link" id="dCloseAll">Thu gọn</button>
+            <button type="submit" id="dDelete" disabled>Xóa mục đã chọn</button>
+        </div>
+        <?php foreach ($groups as $pveId => $g):
+            $total = array_sum(array_map('count', $g['hards'])); ?>
+            <details class="dropPve">
+                <summary><input type="checkbox" class="dPick" data-scope="pve">
+                    <b><?= h($g['name']) ?></b> <span class="hint">(#<?= (int) $pveId ?> · <?= $total ?> vật phẩm)</span></summary>
+                <?php foreach ($g['hards'] as $hard => $rows): ?>
+                    <details class="dropHard">
+                        <summary><input type="checkbox" class="dPick" data-scope="hard">
+                            <?= h($hards[$hard] ?? (string) $hard) ?> <span class="hint">(<?= count($rows) ?>)</span></summary>
+                        <table>
+                            <tr><th></th><th>Vật phẩm</th><th>Số lượng</th><th>Tỉ lệ</th></tr>
+                            <?php foreach ($rows as $d): ?>
+                                <tr>
+                                    <td class="check"><input type="checkbox" class="dPick" name="ids[]" value="<?= (int) $d['ID'] ?>"></td>
+                                    <td><?= h(($d['ItemName'] ?? '#') . ' (ID ' . $d['TemplateID'] . ')') ?></td>
+                                    <td><?= (int) $d['Count'] ?></td>
+                                    <td><?= h(rtrim(rtrim((string) $d['Rate'], '0'), '.')) ?>%</td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </table>
+                    </details>
+                <?php endforeach; ?>
+            </details>
         <?php endforeach; ?>
-    </table>
+    </form>
+    <?php endif; ?>
 </div>
 <?php page_foot('
 var dItems = document.getElementById("dItems"), dMsg = document.getElementById("dMsg");
@@ -409,74 +441,40 @@ document.getElementById("dSave").onclick = function () {
     });
 };
 itemBrowser(document.getElementById("picker"), { cats: ' . $catsJson . ', onPick: addDrop });
+var dropList = document.getElementById("dropList");
+if (dropList) {
+    var dDelete = document.getElementById("dDelete");
+    var rowsIn = function (scope) { return Array.prototype.slice.call(scope.querySelectorAll("input.dPick[name]")); };
+    var mark = function (box, rows) {
+        var on = rows.filter(function (r) { return r.checked; }).length;
+        box.checked = rows.length > 0 && on === rows.length;
+        box.indeterminate = on > 0 && on < rows.length;
+    };
+    var refresh = function () {
+        dropList.querySelectorAll("details").forEach(function (d) { mark(d.querySelector("summary input.dPick"), rowsIn(d)); });
+        mark(dropList.querySelector("input[data-scope=all]"), rowsIn(dropList));
+        var n = rowsIn(dropList).filter(function (r) { return r.checked; }).length;
+        dDelete.disabled = n === 0;
+        dDelete.textContent = n ? "Xóa " + n + " mục đã chọn" : "Xóa mục đã chọn";
+    };
+    dropList.addEventListener("change", function (e) {
+        var box = e.target, scope = box.dataset.scope;
+        if (scope) {
+            var area = scope === "all" ? dropList : box.closest("details");
+            rowsIn(area).forEach(function (r) { r.checked = box.checked; });
+        }
+        refresh();
+    });
+    dropList.addEventListener("submit", function (e) {
+        var n = rowsIn(dropList).filter(function (r) { return r.checked; }).length;
+        if (!n || !confirm("Xóa " + n + " vật phẩm rớt đã chọn?")) e.preventDefault();
+    });
+    var openAll = function (open) { dropList.querySelectorAll("details").forEach(function (d) { d.open = open; }); };
+    document.getElementById("dOpenAll").onclick = function () { openAll(true); };
+    document.getElementById("dCloseAll").onclick = function () { openAll(false); };
+}
 '); exit; endif; ?>
 
-<?php if ($tab === 'event'):
-    $events = [];
-    try {
-        $events = db()->query("SELECT e.*, (SELECT COUNT(*) FROM Project_Player34.Webshop_Event_Claim c WHERE c.EventID = e.ID) AS Claims
-            FROM Project_Player34.Webshop_Event e ORDER BY e.StartAt DESC, e.ID DESC")->fetchAll();
-    } catch (Throwable $e) {
-        error_log('webshop admin: ' . $e);
-        echo '<p class="msg err">Lỗi: ' . h($e->getMessage()) . '</p>';
-    }
-?>
-<div class="box">
-    <h2>Tạo sự kiện</h2>
-    <p class="hint">Trong thời gian sự kiện, người chơi vào webshop (tab Người chơi) hoặc game (sảnh → Đặc sắc → Sự kiện) bấm <b>Nhận</b> để nhận quà vào thư.
-        Mỗi tài khoản nhận 1 lần ở cả hai nơi. Quà nhiều hơn 5 món được chia thành nhiều thư.</p>
-    <label>Tên sự kiện <input id="eName" class="wide" maxlength="100" placeholder="Quà mừng khai trương"></label>
-    <div class="row">
-        <label>Bắt đầu <input type="datetime-local" id="eStart"></label>
-        <label>Kết thúc (để trống = không kết thúc) <input type="datetime-local" id="eEnd"></label>
-    </div>
-    <h3>Vật phẩm (tối đa 20) – chọn ở danh sách bên dưới</h3>
-    <table class="mailItems">
-        <thead><tr><th></th><th>Vật phẩm</th><th>SL</th><th>Hạn (ngày, 0=vĩnh viễn)</th><th>Cường hóa</th><th>Công</th><th>Thủ</th><th>Nhanh</th><th>May mắn</th><th>Khóa</th><th></th></tr></thead>
-        <tbody id="eItems"></tbody>
-    </table>
-    <button type="button" id="eCreate">Tạo sự kiện</button>
-    <p class="msg" id="eMsg" hidden></p>
-</div>
-<div class="box"><h2>Chọn vật phẩm</h2><div id="picker"></div></div>
-<div class="box">
-    <h2>Danh sách sự kiện</h2>
-    <table>
-        <tr><th>#</th><th>Tên</th><th>Vật phẩm</th><th>Thời gian</th><th>Đã nhận</th><th></th></tr>
-        <?php foreach ($events as $ev):
-            $now = time();
-            $state = strtotime($ev['StartAt']) > $now ? 'Chưa bắt đầu'
-                : ($ev['EndAt'] !== null && strtotime($ev['EndAt']) <= $now ? 'Đã kết thúc' : 'Đang diễn ra'); ?>
-            <tr>
-                <td><?= (int) $ev['ID'] ?></td>
-                <td><b><?= h($ev['Name']) ?></b><div class="hint"><?= h($state) ?></div></td>
-                <td><?= h(param_names($ev['Items'])) ?></td>
-                <td><?= h($ev['StartAt']) ?><br>→ <?= $ev['EndAt'] ? h($ev['EndAt']) : 'không kết thúc' ?></td>
-                <td><?= (int) $ev['Claims'] ?></td>
-                <td><form method="post" action="?tab=event" onsubmit="return confirm('Xóa sự kiện <?= h(addslashes($ev['Name'])) ?>?')"><?= csrf_field() ?>
-                    <input type="hidden" name="action" value="event_delete"><input type="hidden" name="id" value="<?= (int) $ev['ID'] ?>">
-                    <button class="link">Xóa</button></form></td>
-            </tr>
-        <?php endforeach; ?>
-    </table>
-</div>
-<?php page_foot('
-var eMsg = document.getElementById("eMsg");
-var eventItems = itemTable(document.getElementById("eItems"), eMsg, 20, "Chưa có vật phẩm: chọn ở danh sách bên dưới.");
-function localNow() { var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); }
-document.getElementById("eStart").value = localNow();
-document.getElementById("eCreate").onclick = function () {
-    var btn = this;
-    btn.disabled = true;
-    api("event_create", { name: document.getElementById("eName").value, start: document.getElementById("eStart").value,
-        end: document.getElementById("eEnd").value, items: eventItems.read() }, true).then(function (r) {
-        btn.disabled = false;
-        say(eMsg, r.ok || r.error, !!r.ok);
-        if (r.ok) setTimeout(function () { location.href = "?tab=event"; }, 800);
-    });
-};
-itemBrowser(document.getElementById("picker"), { cats: ' . $catsJson . ', onPick: eventItems.add });
-'); exit; endif; ?>
 
 <div class="box">
     <h2>Chỉnh vật phẩm thưởng nhiệm vụ</h2>

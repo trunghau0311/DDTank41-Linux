@@ -65,6 +65,18 @@ table.options label { display: inline; margin: 0; }
 table.mailItems { margin-bottom: 10px; }
 table.mailItems input.n { width: 62px; padding: 3px 4px; }
 .notice { border: 1px solid #3a4562; border-radius: 6px; padding: 10px; margin-bottom: 10px; }
+/* GM dungeon drops: dungeon -> difficulty groups */
+.dropTools { align-items: center; }
+.dropTools label { display: inline-flex; align-items: center; gap: 4px; margin: 0 8px 0 0; }
+details.dropPve { border: 1px solid #3a4562; border-radius: 6px; margin-bottom: 8px; }
+details.dropPve > summary { padding: 8px 10px; cursor: pointer; }
+details.dropPve[open] > summary { border-bottom: 1px solid #3a4562; }
+details.dropHard { margin: 6px 10px 6px 24px; }
+details.dropHard > summary { padding: 4px 0; cursor: pointer; color: #ffcc4d; }
+details.dropHard table { margin: 4px 0 8px; }
+input.dPick { padding: 0; margin: 0 6px 0 0; vertical-align: middle; }
+td.check { width: 30px; }
+#dDelete:disabled { opacity: .5; cursor: default; }
 /* item details, sex, cart */
 .item { position: relative; }
 .item .sex { position: absolute; top: 6px; right: 6px; font-size: 11px; padding: 0 5px; border-radius: 8px; }

@@ -32,7 +32,8 @@ boxes shot, and monsters killed; the Lễ kim rate applies to PVP/PVE rewards, d
 
 The game's lobby **Đặc sắc → Sự kiện** panel lists active GM-managed webshop events with their rewards and a claim
 button. Event claims share the same once-per-account record with the webshop. Giftcode redemption has been removed
-from the game and webshop.
+from the game and webshop. The GM page no longer has an events tab: events already in `Webshop_Event` can still be
+claimed, new ones are added in the database.
 
 The webshop GM page's **Nhiệm vụ** tab edits item rewards for existing quests and creates new quests by copying the
 conditions of a compatible existing quest template. Saved changes reload the quest cache through the center server.
@@ -41,7 +42,8 @@ conditions of a compatible existing quest template. Saved changes reload the que
 replace the default dungeon item drops, per dungeon and difficulty. Each card flip rolls the configured chances and
 awards at most one matching item (unbound, permanent, not strengthened); unflipped cards and monsters do not grant
 items automatically. With no GM drop configuration, the original dungeon drops remain. The game server re-reads the
-table once a minute (`Game.Logic/DungeonDropMgr.cs`).
+table once a minute (`Game.Logic/DungeonDropMgr.cs`). The configured drops are listed grouped by dungeon, each
+difficulty folded until clicked, with checkboxes (per item, difficulty, dungeon or all) to delete several at once.
 
 ### Accounts and new characters
 

@@ -68,10 +68,11 @@ Tất cả server .NET 8 chạy chung container `game` (`deploy/docker/start.sh`
 
 ### D. Webshop và trang GM
 - `admin.php`: các tab `config` (Cấu hình server: tùy chọn bật/tắt, hệ số thưởng, thời gian chờ bot, cập nhật danh sách vật phẩm),
-  `mail`, `notice`, `quest`, `event`, `drop`. JS của mỗi tab nằm trong `page_foot('...')` là **chuỗi PHP nháy đơn**:
+  `mail`, `notice`, `quest`, `drop` (danh sách đã cài nhóm theo phó bản → độ khó bằng `<details>`, checkbox `dPick`
+  gửi `ids[]` cho action `drop_delete` xóa nhiều dòng; không còn tab sự kiện). JS của mỗi tab nằm trong `page_foot('...')` là **chuỗi PHP nháy đơn**:
   không dùng dấu `'` trong JS ở đó.
 - `api.php`: các `case` → `options`, `option_set`, `rates`, `rate_set` (dùng cho cả hệ số lẫn `AutoBotWaitSeconds`),
-  `rebuild_items`, `item_stats`, `notices`, `notice_save`, `notice_delete`, `player`, `sendmail`, `event_create`,
+  `rebuild_items`, `item_stats`, `notices`, `notice_save`, `notice_delete`, `player`, `sendmail`,
   `quest_list`, `quest_get`, `quest_save_rewards`, `quest_create`, `drop_add`, `sendmoney`.
 - `lib.php`: cấu hình từ biến môi trường (`cfg()`), tạo bảng `Webshop_*`, gửi đồ bằng `SendMailByAdmin` qua `admin_rpc()`,
   danh sách vật phẩm hợp lệ (`Webshop_Obtainable`, nguồn trong `ITEM_SOURCES`).
@@ -91,7 +92,8 @@ Tất cả server .NET 8 chạy chung container `game` (`deploy/docker/start.sh`
 ### F. Sự kiện trong game (Đặc sắc → Sự kiện)
 - Server: `Game.Server/Packets/Client/SpecialEventHandler.cs`, gói `ePackageType.SPECIAL_EVENT = 207`.
 - Client: `Source Flash/src/ddt/view/NovicePlatinumCard.as`, `GameSocketOut.as`, `SocketManager.as`, `ePackageType.as`.
-- Dữ liệu: `Webshop_Event` / `Webshop_Event_Claim` (mỗi tài khoản nhận 1 lần, dùng chung với webshop).
+- Dữ liệu: `Webshop_Event` / `Webshop_Event_Claim` (mỗi tài khoản nhận 1 lần, dùng chung với webshop; người chơi nhận
+  ở `index.php`). Trang GM đã bỏ tab tạo/xóa sự kiện (theo yêu cầu 12/2026): muốn thêm sự kiện phải ghi thẳng vào DB.
 
 ### G. Hệ thống khác trong Game.Server
 - Túi đồ, cường hóa, tăng bậc, dát vàng, thẻ: `Game.Server/Packets/Client/*Handler.cs`.
