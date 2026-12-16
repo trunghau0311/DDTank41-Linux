@@ -153,7 +153,8 @@ The original GameAdmin site (WebForms) runs again on .NET 8 (`GameAdmin.Web`), w
   fighting server packet `RELOAD_GAME_PROPERTIES = 90`).
 - **Dungeon drop list in the room stayed old:** `/Request/*.xml` (e.g. `LoadPVEItems.xml`, rebuilt when the GM
   page saves dungeon drops) had no cache header, so browsers kept old lists. They are now revalidated on every
-  load; players see the new list after reloading the game (F5).
+  load, and the drop list in the dungeon room re-reads `LoadPVEItems.xml` (at most every 10 s) when it is shown or
+  the dungeon / difficulty changes, so GM changes show without reloading the game (`MapManager.refreshDungeonDrops`).
 
 ### Database and hosting
 

@@ -61,10 +61,12 @@ Tất cả server .NET 8 chạy chung container `game` (`deploy/docker/start.sh`
   (`Game.Logic/Cmd/MissionPrepareCommand.cs`). Kẹt "0/1 ready" = gói 82/116 không tới được game.
 - Đồ rớt GM: `DungeonDropMgr.cs` (thay hẳn đồ rớt gốc khi có cấu hình; mỗi lần lật thẻ tối đa 1 món).
   Độ khó: 0 Dễ, 1 Thường, 2 Khó, 3 Anh hùng, 4 Sử thi, -1 mọi độ khó.
-- Danh sách đồ hiện trong phòng chọn phó bản: client đọc `LoadPVEItems.xml` **một lần lúc vào game**
-  (`Source Flash/src/ddt/loader/StartupResourceLoader.as`). File do `Tank.Request/LoadPVEItems.ashx.cs` tạo (đã gộp đồ GM,
-  chỉ độ khó 0–3 vì client không có ô Sử thi). Webshop gọi tạo lại sau khi lưu (`lib.php: rebuild_request_resource`).
-  Người chơi phải F5 mới thấy.
+- Danh sách đồ hiện trong phòng phó bản: client đọc `LoadPVEItems.xml` lúc vào game
+  (`Source Flash/src/ddt/loader/StartupResourceLoader.as`), và đọc lại (tối đa 10 giây/lần) mỗi khi khung thông tin phòng
+  hiện hoặc đổi phó bản/độ khó: `MapManager.refreshDungeonDrops` cập nhật tại chỗ các `DungeonInfo.*TemplateIds`,
+  `MissionRoomBigMapInfoPanel.updateDropList` vẽ lại. URL thêm tham số `t` vì `LoaderManager` giữ loader theo URL.
+  File do `Tank.Request/LoadPVEItems.ashx.cs` tạo (đã gộp đồ GM, chỉ độ khó 0–3 vì client không có ô Sử thi).
+  Webshop gọi tạo lại sau khi lưu (`lib.php: rebuild_request_resource`). Không cần F5.
 
 ### D. Webshop và trang GM
 - `admin.php`: các tab `config` (Cấu hình server: tùy chọn bật/tắt, hệ số thưởng, thời gian chờ bot, cập nhật danh sách vật phẩm),
