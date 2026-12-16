@@ -137,6 +137,24 @@ package room.view.bigMapInfoPanel
       
       protected function updateDropList() : void
       {
+         this.showDropList();
+         if(this._info.mapId != 0 && this._info.mapId != 10000)
+         {
+            // the GM page may have changed this dungeon's drops since login: show the new list when it arrives
+            MapManager.refreshDungeonDrops(this.__dungeonDropsRefreshed);
+         }
+      }
+
+      private function __dungeonDropsRefreshed() : void
+      {
+         if(this._info != null && this._dropList != null)
+         {
+            this.showDropList();
+         }
+      }
+
+      private function showDropList() : void
+      {
          var _loc1_:DungeonInfo = MapManager.getDungeonInfo(this._info.mapId);
          if(this._info.mapId != 0 && this._info.mapId != 10000)
          {

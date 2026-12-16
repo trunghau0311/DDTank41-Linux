@@ -25,6 +25,9 @@
 #                  same stream was closed and played again (same music in the lobby, rooms and every map).
 #                  Music off / paused closes the stream instead of setting its volume to 0, which Ruffle
 #                  ignores (turning music off in the settings did nothing).
+#   ddt.manager.MapManager, room.view.bigMapInfoPanel.MissionRoomBigMapInfoPanel
+#                  the dungeon drop list in the room re-reads LoadPVEItems.xml (at most every 10 s) when it is
+#                  shown or the dungeon / difficulty changes, so drops changed on the GM page show without F5.
 #   ddt.manager.SharedManager
 #                  the shot particle effects are off by default (saved as showParticleV2): very slow in
 #                  Ruffle, the first turns of a battle lagged when a shot was fired.
@@ -78,6 +81,8 @@ CLASSES=(
   bagAndInfo.cell.BagCell
   ddt.manager.SoundManager
   ddt.manager.SharedManager
+  ddt.manager.MapManager
+  room.view.bigMapInfoPanel.MissionRoomBigMapInfoPanel
   ddt.data.socket.ePackageType
   ddt.events.CrazyTankSocketEvent
   ddt.manager.GameSocketOut

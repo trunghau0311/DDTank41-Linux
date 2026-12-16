@@ -6,7 +6,12 @@ package ddt.manager
    import ddt.data.map.DungeonInfo;
    import ddt.data.map.MapInfo;
    import ddt.data.map.OpenMapInfo;
+   import com.pickgliss.loader.BaseLoader;
+   import com.pickgliss.loader.LoaderEvent;
+   import com.pickgliss.loader.LoaderManager;
    import flash.events.EventDispatcher;
+   import flash.net.URLVariables;
+   import flash.utils.getTimer;
    
    public class MapManager extends EventDispatcher
    {
@@ -265,6 +270,94 @@ package ddt.manager
          return null;
       }
       
+      private static var _dropRefreshing:Boolean = false;
+
+      private static var _dropRefreshTime:int = -100000;
+
+      private static var _dropRefreshCalls:Array = [];
+
+      // LoadPVEItems.xml is rebuilt when the webshop GM page changes the dungeon drops, but the client read it
+      // once at login. Re-read it (at most every 10 s) and update the drop lists of the known dungeons in place;
+      // onDone runs once the lists are updated, not when the refresh is skipped or fails.
+      public static function refreshDungeonDrops(onDone:Function) : void
+      {
+         if(_pveList == null || getTimer() - _dropRefreshTime < 10000)
+         {
+            return;
+         }
+         _dropRefreshCalls.push(onDone);
+         if(_dropRefreshing)
+         {
+            return;
+         }
+         _dropRefreshing = true;
+         // loaders are kept by URL, a completed one is never fetched again: make each request's URL unique
+         var vars:URLVariables = new URLVariables();
+         vars["t"] = new Date().time;
+         var loader:BaseLoader = LoaderManager.Instance.creatLoader(PathManager.solveRequestPath("LoadPVEItems.xml"),BaseLoader.COMPRESS_TEXT_LOADER,vars);
+         loader.analyzer = new DungeonAnalyzer(__dungeonDropsLoaded);
+         loader.addEventListener(LoaderEvent.LOAD_ERROR,__dungeonDropsFailed);
+         LoaderManager.Instance.startLoad(loader);
+      }
+
+      private static function __dungeonDropsLoaded(param1:DungeonAnalyzer) : void
+      {
+         var fresh:DungeonInfo = null;
+         var old:DungeonInfo = null;
+         if(!_dropRefreshing)
+         {
+            return;
+         }
+         if(param1.list != null)
+         {
+            for each(fresh in param1.list)
+            {
+               old = getDungeonInfo(fresh.ID);
+               if(old != null)
+               {
+                  old.SimpleTemplateIds = fresh.SimpleTemplateIds;
+                  old.NormalTemplateIds = fresh.NormalTemplateIds;
+                  old.HardTemplateIds = fresh.HardTemplateIds;
+                  old.TerrorTemplateIds = fresh.TerrorTemplateIds;
+               }
+            }
+         }
+         finishDungeonDrops(param1.list != null);
+      }
+
+      private static function __dungeonDropsFailed(param1:LoaderEvent) : void
+      {
+         param1.loader.removeEventListener(LoaderEvent.LOAD_ERROR,__dungeonDropsFailed);
+         finishDungeonDrops(false);
+      }
+
+      private static function finishDungeonDrops(param1:Boolean) : void
+      {
+         var call:Function = null;
+         if(!_dropRefreshing)
+         {
+            return;
+         }
+         _dropRefreshing = false;
+         _dropRefreshTime = getTimer();
+         var calls:Array = _dropRefreshCalls;
+         _dropRefreshCalls = [];
+         if(!param1)
+         {
+            return;
+         }
+         for each(call in calls)
+         {
+            try
+            {
+               call();
+            }
+            catch(e:Error)
+            {
+            }
+         }
+      }
+
       public static function getDungeonInfo(param1:int) : DungeonInfo
       {
          var _loc2_:DungeonInfo = null;
