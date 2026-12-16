@@ -26,7 +26,9 @@ package ddt.manager
       
       private var _showInvateWindow:Boolean = true;
       
-      public var showParticle:Boolean = true;
+      // Off by default: the shot particles are very slow under Ruffle. Saved as showParticleV2 so players
+      // who had saved the old default (on) start with it off once; turning it on in the settings is kept.
+      public var showParticle:Boolean = false;
       
       public var showOL:Boolean = true;
       
@@ -376,9 +378,9 @@ package ddt.manager
                {
                   this.showInvateWindow = so.data["showInvateWindow"];
                }
-               if(so.data["showParticle"] != undefined)
+               if(so.data["showParticleV2"] != undefined)
                {
-                  this.showParticle = so.data["showParticle"];
+                  this.showParticle = so.data["showParticleV2"];
                }
                if(so.data["showOL"] != undefined)
                {
@@ -665,7 +667,7 @@ package ddt.manager
             _loc1_.data["allowSound"] = this.allowSound;
             _loc1_.data["showTopMessageBar"] = this.showTopMessageBar;
             _loc1_.data["showInvateWindow"] = this.showInvateWindow;
-            _loc1_.data["showParticle"] = this.showParticle;
+            _loc1_.data["showParticleV2"] = this.showParticle;
             _loc1_.data["showOL"] = this.showOL;
             _loc1_.data["showCI"] = this.showCI;
             _loc1_.data["showHat"] = this.showHat;

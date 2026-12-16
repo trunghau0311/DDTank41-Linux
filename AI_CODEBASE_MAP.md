@@ -122,5 +122,10 @@ Gói tin client ↔ game dùng chung không gian mã 1 byte. Trước khi thêm 
 - Deploy lên Pi: **người dùng tự chạy** `quan_ly_server.cmd` → mục 3 (build trên PC, upload, Pi chạy
   `docker compose up -d --build`). Server đích lưu trong `deploy/local/servers.txt` (không lên git; máy mới chọn N để thêm).
 - Sửa ActionScript: phải chạy `deploy/patch-client.sh` (biến `FFDEC`); danh sách class được patch nằm trong script.
+  Trên PC này đã có sẵn (ngoài repo): Java portable `D:\Gunny4.1 linux\tools\jdk-21.0.13.1+2-jre` và FFDec 26.6.0
+  `D:\Gunny4.1 linux\tools\ffdec\ffdec.jar`. Chạy trong Git Bash:
+  `PATH="/d/Gunny4.1 linux/tools/jdk-21.0.13.1+2-jre/bin:$PATH" FFDEC="D:/Gunny4.1 linux/tools/ffdec/ffdec.jar" bash deploy/patch-client.sh`
+  (~3 phút, ghi đè `Source Flash/FlashSV1/2.png` và `1.png`). Kiểm tra lại bằng
+  `java -jar ffdec.jar -selectclass <class> -export script <thư mục> "Source Flash/FlashSV1/2.png"`.
 - Git: remote `github` = repo của chủ server (push vào đây), `origin` = repo gốc upstream. Máy PC này chưa cấu hình
   `user.name/email`: commit bằng `git -c user.name=... -c user.email=...`, không sửa config.

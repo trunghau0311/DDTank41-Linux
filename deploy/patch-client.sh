@@ -23,6 +23,11 @@
 #   ddt.manager.SoundManager
 #                  a new NetStream for each music track: Ruffle kept playing the previous track when the
 #                  same stream was closed and played again (same music in the lobby, rooms and every map).
+#                  Music off / paused closes the stream instead of setting its volume to 0, which Ruffle
+#                  ignores (turning music off in the settings did nothing).
+#   ddt.manager.SharedManager
+#                  the shot particle effects are off by default (saved as showParticleV2): very slow in
+#                  Ruffle, the first turns of a battle lagged when a shot was fired.
 #   game.view.GameView, game.view.experience.ExpView
 #                  the reward screen after a battle skips the map snapshot and the motion-blur tweens: both
 #                  use BitmapData.draw, a slow GPU readback in Ruffle that made the game stutter there.
@@ -72,6 +77,7 @@ CLASSES=(
   bagAndInfo.bag.SellGoodsBtn
   bagAndInfo.cell.BagCell
   ddt.manager.SoundManager
+  ddt.manager.SharedManager
   ddt.data.socket.ePackageType
   ddt.events.CrazyTankSocketEvent
   ddt.manager.GameSocketOut

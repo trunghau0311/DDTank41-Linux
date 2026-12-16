@@ -114,6 +114,12 @@ The original GameAdmin site (WebForms) runs again on .NET 8 (`GameAdmin.Web`), w
 - **Old client after an update:** browsers kept the client files from their cache; they now check for a new
   version on every load.
 - **Disconnects** sent the player to `server_list.html`; they now go back to the login page.
+- **Music could not be turned off:** the game silenced music by setting the stream's volume to 0, which Ruffle
+  ignores, so "music off" in the settings (and the short pauses for boss boxes and scripted battle scenes) did
+  nothing. The music stream is now closed and played again when music is turned back on.
+- **Lag when shooting in the first turns of a battle:** the particle effects of a shot are very slow under Ruffle.
+  They are now off by default (setting saved under a new key, so they start off once for every player); they can
+  be turned on again in the game settings.
 
 ### Game server
 

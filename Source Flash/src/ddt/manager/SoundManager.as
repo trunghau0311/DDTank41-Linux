@@ -406,19 +406,18 @@ package ddt.manager
          if(param1.length > 0)
          {
             this._currentMusic = param1[0];
-            this._isMusicPlaying = true;
             this.newMusicStream();
-            this._ns.play(SITE_MAIN + "sound/" + this._currentMusic + ".flv");
-            this._ns.soundTransform = new SoundTransform(this._musicVolume / 100);
+            // Music off: remember the track but open no stream. Ruffle ignores NetStream.soundTransform,
+            // so a stream playing at volume 0 was still heard.
             if(!this._allowMusic)
             {
-               this._ns.removeEventListener(NetStatusEvent.NET_STATUS,this.__onMusicStaus);
-               this.pauseMusic();
+               this._isMusicPlaying = false;
+               return;
             }
-            else
-            {
-               this._ns.addEventListener(NetStatusEvent.NET_STATUS,this.__onMusicStaus);
-            }
+            this._isMusicPlaying = true;
+            this._ns.play(SITE_MAIN + "sound/" + this._currentMusic + ".flv");
+            this._ns.soundTransform = new SoundTransform(this._musicVolume / 100);
+            this._ns.addEventListener(NetStatusEvent.NET_STATUS,this.__onMusicStaus);
          }
       }
       
@@ -451,21 +450,21 @@ package ddt.manager
          }
       }
       
+      // Pausing closes the stream (volume 0 does nothing under Ruffle); resuming plays the track again.
       public function pauseMusic() : void
       {
          if(this._isMusicPlaying)
          {
-            this._ns.soundTransform = new SoundTransform(0);
             this._isMusicPlaying = false;
+            this.newMusicStream();
          }
       }
-      
+
       public function resumeMusic() : void
       {
-         if(this._allowMusic && this._currentMusic)
+         if(this._allowMusic && this._currentMusic && !this._isMusicPlaying)
          {
-            this._ns.soundTransform = new SoundTransform(this._musicVolume / 100);
-            this._isMusicPlaying = true;
+            this.playMusicImp(this._musicPlayList.length > 0 ? this._musicPlayList : [this._currentMusic],this._musicLoop);
          }
       }
       
