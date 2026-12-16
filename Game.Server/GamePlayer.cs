@@ -1342,14 +1342,23 @@ public class GamePlayer : IGamePlayer
         return result;
     }
 
+    private static int AddCapped(int current, long value)
+    {
+        return (int)Math.Clamp(current + value, int.MinValue, int.MaxValue);
+    }
+
+    private static int ScaleCapped(int value, double rate)
+    {
+        return (int)Math.Clamp(value * rate, int.MinValue, int.MaxValue);
+    }
+
     public int AddGold(int value)
     {
         if (value > 0)
         {
-            m_character.Gold += value;
-            if (m_character.Gold == int.MinValue)
+            m_character.Gold = AddCapped(m_character.Gold, value);
+            if (m_character.Gold == int.MaxValue)
             {
-                m_character.Gold = int.MaxValue;
                 SendMessage("Vàng đã đạt giới hạn!");
             }
             OnPlayerAddItem("Gold", value);
@@ -1367,14 +1376,14 @@ public class GamePlayer : IGamePlayer
         {
             if (AntiAddictionMgr.ISASSon)
             {
-                gp = (int)((double)gp * AntiAddictionMgr.GetAntiAddictionCoefficient(PlayerCharacter.AntiAddiction));
+                gp = ScaleCapped(gp, AntiAddictionMgr.GetAntiAddictionCoefficient(PlayerCharacter.AntiAddiction));
             }
-            gp = (int)((float)gp * RateMgr.GetRate(eRateType.Experience_Rate));
+            gp = ScaleCapped(gp, RateMgr.GetRate(eRateType.Experience_Rate));
             if (GPAddPlus > 0.0)
             {
-                gp = (int)((double)gp * GPAddPlus);
+                gp = ScaleCapped(gp, GPAddPlus);
             }
-            m_character.GP += gp;
+            m_character.GP = AddCapped(m_character.GP, gp);
             if (m_character.GP < 1)
             {
                 m_character.GP = 1;
@@ -1408,14 +1417,14 @@ public class GamePlayer : IGamePlayer
         {
             if (AntiAddictionMgr.ISASSon)
             {
-                gp = (int)((double)gp * AntiAddictionMgr.GetAntiAddictionCoefficient(PlayerCharacter.AntiAddiction));
+                gp = ScaleCapped(gp, AntiAddictionMgr.GetAntiAddictionCoefficient(PlayerCharacter.AntiAddiction));
             }
-            gp = (int)((float)gp * RateMgr.GetRate(eRateType.Experience_Rate));
+            gp = ScaleCapped(gp, RateMgr.GetRate(eRateType.Experience_Rate));
             if (GPAddPlus > 0.0 && x2)
             {
-                gp = (int)((double)gp * GPAddPlus);
+                gp = ScaleCapped(gp, GPAddPlus);
             }
-            m_character.GP += gp;
+            m_character.GP = AddCapped(m_character.GP, gp);
             if (m_character.GP < 1)
             {
                 m_character.GP = 1;
@@ -1495,7 +1504,7 @@ public class GamePlayer : IGamePlayer
     {
         if (value > 0)
         {
-            m_character.GiftToken += value;
+            m_character.GiftToken = AddCapped(m_character.GiftToken, value);
             OnPlayerAddItem("GiftToken", value);
             OnPropertiesChanged();
             return value;
@@ -1565,7 +1574,7 @@ public class GamePlayer : IGamePlayer
                 //OnPropertiesChanged();
                 return 0;
             }
-            m_character.Money += value;
+            m_character.Money = AddCapped(m_character.Money, value);
             this.count_addmoney++;
             AddLog("AddMoney", "Tài khoản " + m_character.UserName + "nhận " + value + "xu vào tài khoản" + m_character.NickName);
             OnPropertiesChanged();
@@ -3890,7 +3899,7 @@ public class GamePlayer : IGamePlayer
             int level = LevelMgr.GetLevel(m_character.GP);
             if (Level > level)
             {
-                m_character.GP += gp;
+                m_character.GP = AddCapped(m_character.GP, gp);
             }
             UpdateProperties();
             UpdateLevel();
