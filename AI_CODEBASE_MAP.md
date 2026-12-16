@@ -117,7 +117,21 @@ Gói tin client ↔ game dùng chung không gian mã 1 byte. Trước khi thêm 
 - `/Request` = thư mục `Tank.Request/` (`Web.RequestRoot`); `StaticsMgr.CurrentPath` trỏ cùng chỗ, các `.ashx` ghi XML vào đây.
 - Các `.ashx` tạo XML chỉ chạy với IP trong danh sách AdminIP (`csFunction.ValidAdminIP`, danh sách trống = cho tất cả).
 
-## 6. Build, deploy, git
+## 6. Client Flash dưới Ruffle — lưu ý khi sửa
+
+- Client chạy bằng Ruffle 0.8.0 (trình giả lập Flash JS/WASM), cấu hình trong `Tank.Web/LegacyPages/PlayGamePage.cs`
+  (`quality` low trên điện thoại / high trên PC, `deviceFontRenderer: canvas` cho chữ tiếng Việt), link Ruffle
+  `DDTANK_RUFFLE_URL` / `Web.RuffleUrl`. Danh sách class đã patch và lý do: phần chú thích đầu `deploy/patch-client.sh`.
+- Ruffle **bỏ qua `NetStream.soundTransform`**: không tắt/giảm nhạc bằng âm lượng. `ddt/manager/SoundManager.as`
+  tắt nhạc bằng cách đóng stream (`pauseMusic`) và phát lại (`resumeMusic`); mỗi bài nhạc một NetStream mới.
+  Âm lượng chung chỉnh bằng thanh trượt của trang chơi (player volume của Ruffle).
+- Chậm nhất dưới Ruffle: `BitmapData.draw` (đọc ngược GPU), filter (Glow/Blur/ColorMatrix), hiệu ứng hạt.
+  Hiệu ứng hạt khi bắn tắt mặc định (`SharedManager.showParticle = false`, lưu khóa `showParticleV2`); bật lại trong Cài đặt.
+  Màn thưởng sau trận đã bỏ chụp bản đồ + motion blur (`GameView`, `ExpView`).
+- `LoaderManager` giữ loader theo URL: muốn tải lại file đã tải phải thêm tham số khác vào URL (xem `MapManager.refreshDungeonDrops`).
+- FFDec `-replace` chỉ thay class **đã có** trong SWF: thêm code vào class sẵn có, không tạo class mới.
+
+## 7. Build, deploy, git
 
 - Build kiểm tra trên PC: `dotnet build Game.Server/Game.Server.csproj` (tương tự cho `Fighting.Service`, `GameAdmin.Web`,
   `Tank.Web`), hoặc cả solution `DDTank.Server.Linux.sln`. Máy PC không có PHP để kiểm tra cú pháp webshop.
