@@ -19,11 +19,7 @@ namespace Game.Logic.Actions
 				if (p.IsActive && p.CanTakeOut > 0)
 				{
 					p.HasPaymentTakeCard = true;
-					int left = p.CanTakeOut;
-					for (int i = 0; i < left; i++)
-					{
-						m_game.TakeCard(p);
-					}
+					m_game.CompleteRemainingCardPicks(p);
 				}
 			}
 			m_game.SendShowCards();

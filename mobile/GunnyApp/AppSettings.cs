@@ -5,14 +5,14 @@ namespace GunnyApp;
 /// <summary>Settings of the app, kept on the device (Preferences).</summary>
 public static class AppSettings
 {
-    public const string DefaultUrl = "http://game123.ddns.net:16200/";
+    public const string DefaultUrl = "http://vlcm.ddns.net:16200/";
     public const double DefaultScale = 1.0;
     public const double DefaultOpacity = 0.7;
 
     /// <summary>False until the settings were saved once (the first start opens them).</summary>
     public static bool Configured => Preferences.ContainsKey("url");
 
-    /// <summary>The Gunny website (login page), e.g. http://game123.ddns.net:16200/.</summary>
+    /// <summary>The Gunny website (login page), e.g. http://vlcm.ddns.net:16200/.</summary>
     public static string Url
     {
         get => Preferences.Get("url", DefaultUrl);

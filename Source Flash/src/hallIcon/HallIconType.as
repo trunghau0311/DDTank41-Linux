@@ -8,6 +8,8 @@ package hallIcon
       public static const VIPLVL:String = "viplvl";
       
       public static const WONDERFULPLAY:String = "wonderfulplay";
+
+      public static const WEB_SHOP_EVENTS:String = "webShopEvents";
       
       public static const EVERYDAYACTIVITY:String = "everydayactivity";
       

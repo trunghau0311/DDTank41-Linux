@@ -15,9 +15,12 @@ package hallIcon.view
    import ddt.manager.StateManager;
    import ddt.states.StateType;
    import ddt.view.bossbox.SmallBoxButton;
+   import ddt.view.NovicePlatinumCard;
    import flash.display.DisplayObject;
    import flash.display.Sprite;
    import flash.events.MouseEvent;
+   import flash.text.TextField;
+   import flash.text.TextFormat;
    import flash.utils.Dictionary;
    import flash.utils.getTimer;
    import hallIcon.HallIconManager;
@@ -152,6 +155,8 @@ package hallIcon.view
             {
                this._wonderFulPlay = new HallIconPanel("assets.hallIcon.wonderfulPlayIcon",HallIconPanel.BOTTOM,6);
                this._wonderFulPlay.addEventListener(MouseEvent.CLICK,this.__wonderFulPlayClickHandler);
+               var eventInfo:HallIconInfo = new HallIconInfo(HallIconType.WEB_SHOP_EVENTS,true,"",HallIcon.WONDERFULPLAY,false,1,-1);
+               this._wonderFulPlay.addIcon(this.createHallIconPanelIcon(eventInfo),eventInfo.icontype,eventInfo.orderid);
                this.addChildBox(this._wonderFulPlay);
             }
          }
@@ -199,6 +204,10 @@ package hallIcon.view
             {
                switch(icon.iconInfo.icontype)
                {
+                  case HallIconType.WEB_SHOP_EVENTS:
+                     SoundManager.instance.play("008");
+                     NovicePlatinumCard.showFrame();
+                     break;
                   case HallIconType.LEAGUE:
                      SoundManager.instance.playButtonSound();
                      if(!WeakGuildManager.Instance.checkOpen(Step.GAME_ROOM_OPEN,20))
@@ -333,8 +342,12 @@ package hallIcon.view
       public function createHallIconPanelIcon($iconInfo:HallIconInfo) : HallIcon
       {
          var iconString:String = null;
+         var icon:HallIcon = null;
          switch($iconInfo.icontype)
          {
+            case HallIconType.WEB_SHOP_EVENTS:
+               iconString = "assets.hallIcon.newChickenBoxIcon";
+               break;
             case HallIconType.LEAGUE:
                iconString = "assets.hallIcon.leagueIcon";
                break;
@@ -373,7 +386,22 @@ package hallIcon.view
 				break;
 			
          }
-         return new HallIcon(iconString,$iconInfo);
+         icon = new HallIcon(iconString,$iconInfo);
+         if($iconInfo.icontype == HallIconType.WEB_SHOP_EVENTS)
+         {
+            var caption:TextField = new TextField();
+            caption.defaultTextFormat = new TextFormat("Arial",10,0xFFFFFF,true);
+            caption.text = "Sự kiện";
+            caption.width = 78;
+            caption.height = 16;
+            caption.y = 56;
+            caption.background = true;
+            caption.backgroundColor = 0x663300;
+            caption.selectable = false;
+            caption.mouseEnabled = false;
+            icon.addChild(caption);
+         }
+         return icon;
       }
       
       public function getIconByType($hallType:int, $iconType:String) : DisplayObject

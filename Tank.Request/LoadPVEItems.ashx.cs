@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Data;
 using System.Linq;
 using System.Web;
@@ -43,11 +44,18 @@ namespace Tank.Request
 
             try
             {
+                DataTable dungeonDrops;
+                using (DungeonDropBussiness drops = new DungeonDropBussiness())
+                {
+                    dungeonDrops = drops.GetAll();
+                }
+
                 using (PveBussiness db = new PveBussiness())
                 {
                     PveInfo[] infos = db.GetAllPveInfos();
                     foreach (var info in infos)
                     {
+                        ApplyDungeonDropPreview(info, dungeonDrops);
                         result.Add(Road.Flash.FlashUtils.CreatePveInfo(info));
                     }
                 }
@@ -63,6 +71,47 @@ namespace Tank.Request
             result.Add(new XAttribute("value", value));
             result.Add(new XAttribute("message", message));
             return csFunction.CreateCompressXml(context, result, "LoadPVEItems", true);
+        }
+
+        private static void ApplyDungeonDropPreview(PveInfo info, DataTable drops)
+        {
+            info.SimpleTemplateIds = GetPreviewTemplateIds(info.ID, 0, info.SimpleTemplateIds, drops);
+            info.NormalTemplateIds = GetPreviewTemplateIds(info.ID, 1, info.NormalTemplateIds, drops);
+            info.HardTemplateIds = GetPreviewTemplateIds(info.ID, 2, info.HardTemplateIds, drops);
+            info.TerrorTemplateIds = GetPreviewTemplateIds(info.ID, 3, info.TerrorTemplateIds, drops);
+        }
+
+        private static string GetPreviewTemplateIds(int pveId, int hardLevel, string defaults, DataTable drops)
+        {
+            List<int> difficultyItems = new List<int>();
+            List<int> allDifficultyItems = new List<int>();
+            foreach (DataRow row in drops.Rows)
+            {
+                if (Convert.ToInt32(row["PveID"]) != pveId)
+                {
+                    continue;
+                }
+
+                int rowHardLevel = Convert.ToInt32(row["HardLevel"]);
+                int templateId = Convert.ToInt32(row["TemplateID"]);
+                if (templateId <= 0)
+                {
+                    continue;
+                }
+                if (rowHardLevel == hardLevel)
+                {
+                    difficultyItems.Add(templateId);
+                }
+                else if (rowHardLevel == -1)
+                {
+                    allDifficultyItems.Add(templateId);
+                }
+            }
+
+            List<int> selectedItems = difficultyItems.Count > 0 ? difficultyItems : allDifficultyItems;
+            return selectedItems.Count > 0
+                ? string.Join(",", selectedItems.Distinct())
+                : (defaults ?? "");
         }
 
         public bool IsReusable

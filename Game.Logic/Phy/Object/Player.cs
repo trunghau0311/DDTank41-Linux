@@ -2068,7 +2068,7 @@ namespace Game.Logic.Phy.Object
             switch (item.TemplateID)
             {
                 case -1100:
-                    m_player.AddGiftToken(item.Count);
+                    m_player.AddGiftToken(GameProperties.MatchRate(item.Count, GameProperties.MatchGiftTokenRate));
                     break;
                 case -800:
                     m_player.AddHonor(item.Count);
@@ -2509,7 +2509,7 @@ namespace Game.Logic.Phy.Object
                             int dragonToken = 0;
                             int magicStonePoint = 0;
                             List<ItemInfo> list = null;
-                            if (DropInventory.FireDrop(m_game.RoomType, ref list) && list != null)
+                            if (!m_game.HasCustomDungeonDropOverride && DropInventory.FireDrop(m_game.RoomType, ref list) && list != null)
                             {
                                 foreach (ItemInfo info in list)
                                 {
@@ -2531,6 +2531,7 @@ namespace Game.Logic.Phy.Object
                                 }
                                 gold = GameProperties.MatchRate(gold, GameProperties.MatchGoldRate);
                                 money = GameProperties.MatchRate(money, GameProperties.MatchMoneyRate);
+                                giftToken = GameProperties.MatchRate(giftToken, GameProperties.MatchGiftTokenRate);
                                 PlayerDetail.AddGold(gold);
                                 PlayerDetail.AddMoney(money, igroneAll: false);
                                 PlayerDetail.LogAddMoney(AddMoneyType.Game, AddMoneyType.Game_Shoot, PlayerDetail.PlayerCharacter.ID, money, PlayerDetail.PlayerCharacter.Money);

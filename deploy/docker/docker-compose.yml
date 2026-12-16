@@ -69,7 +69,7 @@ services:
     # The servers save players and guilds when they stop.
     stop_grace_period: 60s
 
-  # Webshop (Apache + PHP, deploy/webshop): http://<server>:16210/ for players, /admin.php for giftcodes.
+  # Webshop (Apache + PHP, deploy/webshop): http://<server>:16210/ for players and /admin.php for GM tools.
   # Items are sent through GameAdmin.Web inside this network (game:16201); icons come from the game's /resource/.
   webshop:
     build:
@@ -79,6 +79,7 @@ services:
       DB_PASSWORD: "${DDTANK_DB_PASSWORD}"
       ADMIN_PASSWORD: "${DDTANK_ADMIN_PASSWORD:-}"
       PUBLIC_URL: "${DDTANK_PUBLIC_URL}"
+      REQUEST_URL: "${DDTANK_REQUEST_URL:-http://game:16200/Request}"
       # Free items a player may take per day from the shop (0 = no limit); highest strengthen level offered.
       WEBSHOP_DAILY_LIMIT: "${WEBSHOP_DAILY_LIMIT:-0}"
       WEBSHOP_MAX_STRENGTHEN: "${WEBSHOP_MAX_STRENGTHEN:-12}"

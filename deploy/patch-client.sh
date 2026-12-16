@@ -29,6 +29,10 @@
 #   ddt.view.tips.GoodTip
 #                  the weapon tooltip shows the strengthen bonus on the damage again, e.g. "60(+216)" like
 #                  hats and clothes: the decompiled code overwrote it with an unset variable.
+#   ddt.view.NovicePlatinumCard, hallIcon.view.HallRightIconView and socket classes
+#                  add GM-managed events under the lobby's "Đặc sắc" icon.
+#   hall.HallStateView
+#                  remove the old Type 10-only code popup; the new in-game entry is always available from "Đặc sắc".
 #
 # 1.png is the character creation module. It starts with a 37-byte "road7<md5>" header that Loading.swf
 # compares with md5.xml; the header is put back unchanged, so md5.xml needs no change. Its classes are
@@ -38,10 +42,23 @@
 #                  server marks the character as an old player and skips its fight-item newbie quests. Both
 #                  buttons skip the intro tutorial (3.png), as the only button did before.
 #
-# Usage: FFDEC=/path/to/ffdec.jar deploy/patch-client.sh     (needs java and python3)
+# Usage: FFDEC=/path/to/ffdec.jar deploy/patch-client.sh     (needs java and python3 or python)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 FFDEC="${FFDEC:?set FFDEC to the path of ffdec.jar}"
+PYTHON="${PYTHON:-}"
+if [ -z "$PYTHON" ]; then
+  for candidate in python3 python; do
+    if command -v "$candidate" >/dev/null 2>&1 \
+      && "$candidate" -c 'import sys; sys.exit(sys.version_info[0] != 3)' >/dev/null 2>&1; then
+      PYTHON="$candidate"
+      break
+    fi
+  done
+fi
+[ -n "$PYTHON" ] || { echo "Python 3 is required"; exit 1; }
+"$PYTHON" -c 'import sys; sys.exit(sys.version_info[0] != 3)' >/dev/null 2>&1 \
+  || { echo "PYTHON must point to Python 3"; exit 1; }
 CLASSES=(
   phy.maps.Tile
   ddt.data.analyze.ItemTempleteAnalyzer
@@ -55,6 +72,14 @@ CLASSES=(
   bagAndInfo.bag.SellGoodsBtn
   bagAndInfo.cell.BagCell
   ddt.manager.SoundManager
+  ddt.data.socket.ePackageType
+  ddt.events.CrazyTankSocketEvent
+  ddt.manager.GameSocketOut
+  ddt.manager.SocketManager
+  ddt.view.NovicePlatinumCard
+  hallIcon.HallIconType
+  hallIcon.view.HallRightIconView
+  hall.HallStateView
   game.view.GameView
   game.view.experience.ExpView
   ddt.view.tips.GoodTip
@@ -72,7 +97,7 @@ patch_swf() {
   local file="$1" head="$2" root="$3"
   shift 3
   # CWS (zlib) -> FWS for FFDec
-  python3 - "$file" "$work/in.swf" "$head" <<'EOF'
+  "$PYTHON" - "$file" "$work/in.swf" "$head" <<'EOF'
 import sys, zlib
 d = open(sys.argv[1], "rb").read()[int(sys.argv[3]):]
 assert d[:3] == b"CWS", "expected a CWS file"
@@ -89,7 +114,7 @@ EOF
   done
 
   # FWS -> CWS, header length updated, the bytes before the SWF put back
-  python3 - "$cur" "$file" "$head" <<'EOF'
+  "$PYTHON" - "$cur" "$file" "$head" <<'EOF'
 import sys, zlib, struct
 d = open(sys.argv[1], "rb").read()
 head = open(sys.argv[2], "rb").read()[:int(sys.argv[3])]

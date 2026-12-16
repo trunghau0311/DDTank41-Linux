@@ -25,6 +25,7 @@ namespace Game.Server.Packets
         ELITEGAME = 162,
         PICC = 30,
         FARM = 81,
+        SPECIAL_EVENT = 82,
         OPEN_ALL_CARDBOX = 204,
         LITTLEGAME_ACTIVED = 80,
         IM_CMD = 160,

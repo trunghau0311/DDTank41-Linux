@@ -344,15 +344,16 @@ namespace GameAdmin.Web
             }
         }
 
-        /// <summary>The whole-number Server_Config settings the webshop GM page can set: battle Xu, Vàng, and experience multipliers.</summary>
+        /// <summary>The whole-number Server_Config settings the webshop GM page can set for battle reward multipliers.</summary>
         private static readonly string[] GameRates =
         {
             nameof(GameProperties.MatchMoneyRate),
             nameof(GameProperties.MatchGoldRate),
             nameof(GameProperties.MatchExperienceRate),
+            nameof(GameProperties.MatchGiftTokenRate),
         };
 
-        public const int MaxGameRate = 10;
+        public const int MaxGameRate = int.MaxValue;
 
         /// <summary>The current value of each multiplier (1 when missing from Server_Config).</summary>
         public static Dictionary<string, int> GetGameRates()
@@ -449,6 +450,21 @@ namespace GameAdmin.Web
                 log.InfoFormat("Server notice {0} deleted", ID);
             }
             return new { Saved = deleted, Reloaded = deleted && ReloadEdictums() };
+        }
+
+        /// <summary>Reloads quest definitions and rewards after the webshop GM editor changes them.</summary>
+        public static object ReloadQuests()
+        {
+            try
+            {
+                using CenterServiceClient center = new CenterServiceClient();
+                return new { Reloaded = center.Reload(eReloadType.quest.ToString()) };
+            }
+            catch (Exception e)
+            {
+                log.Warn("Reloading quests on the game servers failed", e);
+                return new { Reloaded = false };
+            }
         }
 
         /// <summary>The game servers keep the list of notices (not their text): false when the center server is not reachable.</summary>

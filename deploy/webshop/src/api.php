@@ -24,6 +24,64 @@ function rpc(string $method, array $args = []): mixed
     return $d;
 }
 
+/** Validates quest reward rows and returns the Quest_Goods column values. */
+function quest_reward_rows(array $items): array
+{
+    if (count($items) > 20) {
+        return ['Tối đa 20 vật phẩm thưởng cho mỗi nhiệm vụ.', []];
+    }
+
+    $rows = [];
+    foreach ($items as $entry) {
+        $entry = (array) $entry;
+        $item = get_sendable_item((int) ($entry['id'] ?? 0));
+        if ($item === null) {
+            return ['Vật phẩm ID ' . (int) ($entry['id'] ?? 0) . ' không có trong game, không dùng được.', []];
+        }
+        $bounded = fn(string $key, int $max) => max(0, min($max, (int) ($entry[$key] ?? 0)));
+        $rows[] = [
+            (int) $item['TemplateID'],
+            clamp_count($item, (int) ($entry['count'] ?? 1)),
+            $bounded('days', 3650),
+            $bounded('str', 15),
+            $bounded('atk', 50),
+            $bounded('def', 50),
+            $bounded('agi', 50),
+            $bounded('luck', 50),
+            empty($entry['select']) ? 0 : 1,
+            empty($entry['counted']) ? 0 : 1,
+            empty($entry['bind']) ? 0 : 1,
+        ];
+    }
+    return [null, $rows];
+}
+
+/** Rebuilds the webshop item list and reloads quest caches after a successful database change. */
+function quest_change_result(string $message, int $questId): never
+{
+    $warnings = [];
+    try {
+        rebuild_obtainable();
+    } catch (Throwable $e) {
+        error_log('webshop quest item list: ' . $e);
+        $warnings[] = 'Không cập nhật được danh sách vật phẩm webshop.';
+    }
+    [$resourceOk, $resourceWarning] = rebuild_request_resource('QuestList');
+    if (!$resourceOk) {
+        $warnings[] = $resourceWarning;
+    }
+    [$reloadOk, $reload] = admin_rpc('ReloadQuests');
+    if (!$reloadOk || empty($reload['Reloaded'])) {
+        $warnings[] = 'Đã lưu dữ liệu nhưng chưa nạp lại được nhiệm vụ trên máy chủ game; cần khởi động lại máy chủ.';
+    }
+    out([
+        'ok' => $message,
+        'questId' => $questId,
+        'reloaded' => $reloadOk && !empty($reload['Reloaded']),
+        'warning' => $warnings ? implode(' ', $warnings) : '',
+    ]);
+}
+
 $action = (string) ($_GET['action'] ?? '');
 $user = $_SESSION['user'] ?? null;
 $isAdmin = !empty($_SESSION['admin']);
@@ -198,6 +256,195 @@ try {
                 ->execute([$name, implode('|', $param), date('Y-m-d H:i:s', $start), $end === null ? null : date('Y-m-d H:i:s', $end)]);
             out(['ok' => "Đã tạo sự kiện \"$name\": " . param_names(implode('|', $param))]);
 
+        case 'quest_list':
+            $quests = db()->query("SELECT q.ID, q.QuestID AS CategoryID, COALESCE(q.Title, '') AS Title,
+                    q.NeedMinLevel, q.NeedMaxLevel
+                FROM Project_Game34.Quest q ORDER BY q.ID DESC")->fetchAll();
+            $templates = db()->query("SELECT q.ID, q.QuestID AS CategoryID, COALESCE(q.Title, '') AS Title,
+                    q.NeedMinLevel, q.NeedMaxLevel,
+                    COUNT(c.QuestID) AS ConditionCount
+                FROM Project_Game34.Quest q
+                JOIN Project_Game34.Quest_Condiction c ON c.QuestID = q.ID
+                WHERE q.IsOther = 0 AND q.TimeMode = 0 AND q.QuestID <> 10
+                    AND q.PreQuestID IN ('0', '0,') AND q.NextQuestID IN ('0', '0,')
+                GROUP BY q.ID, q.QuestID, q.Title, q.NeedMinLevel, q.NeedMaxLevel
+                HAVING COUNT(c.QuestID) BETWEEN 1 AND 4
+                ORDER BY q.ID DESC")->fetchAll();
+            out(['quests' => $quests, 'templates' => $templates]);
+
+        case 'quest_get':
+            $questId = (int) ($in['id'] ?? 0);
+            $st = db()->prepare("SELECT ID, QuestID AS CategoryID, COALESCE(Title, '') AS Title,
+                    COALESCE(Detail, '') AS Detail, COALESCE(Objective, '') AS Objective, NeedMinLevel, NeedMaxLevel,
+                    CanRepeat, RepeatInterval, RepeatMax
+                FROM Project_Game34.Quest WHERE ID = ?");
+            $st->execute([$questId]);
+            $quest = $st->fetch();
+            if (!$quest) {
+                out(['error' => 'Không tìm thấy nhiệm vụ.']);
+            }
+            $st = db()->prepare("SELECT CondictionID, CondictionType, CondictionTitle, Para1, Para2, isOpitional
+                FROM Project_Game34.Quest_Condiction WHERE QuestID = ? ORDER BY CondictionID");
+            $st->execute([$questId]);
+            $conditions = $st->fetchAll();
+            $st = db()->prepare("SELECT r.RewardItemID AS id, r.RewardItemCount AS itemCount,
+                    r.RewardItemValid AS days, r.StrengthenLevel AS str, r.AttackCompose AS atk,
+                    r.DefendCompose AS def, r.AgilityCompose AS agi, r.LuckCompose AS luck,
+                    r.IsSelect AS isSelect, r.IsCount AS isCount, r.IsBind AS isBind,
+                    (SELECT g.Name FROM Project_Game34.Shop_Goods g WHERE g.TemplateID = r.RewardItemID LIMIT 1) AS itemName,
+                    (SELECT g.MaxCount FROM Project_Game34.Shop_Goods g WHERE g.TemplateID = r.RewardItemID LIMIT 1) AS maxCount
+                FROM Project_Game34.Quest_Goods r WHERE r.QuestID = ? ORDER BY r._row");
+            $st->execute([$questId]);
+            out(['quest' => $quest, 'conditions' => $conditions, 'rewards' => $st->fetchAll()]);
+
+        case 'quest_save_rewards':
+            $questId = (int) ($in['id'] ?? 0);
+            [$error, $rows] = quest_reward_rows((array) ($in['items'] ?? []));
+            if ($questId <= 0) {
+                $error = $error ?? 'Nhiệm vụ không hợp lệ.';
+            }
+            if ($error !== null) {
+                out(['error' => $error]);
+            }
+            $pdo = db();
+            $pdo->beginTransaction();
+            try {
+                $st = $pdo->prepare("SELECT 1 FROM Project_Game34.Quest WHERE ID = ?");
+                $st->execute([$questId]);
+                if (!$st->fetchColumn()) {
+                    $pdo->rollBack();
+                    out(['error' => 'Không tìm thấy nhiệm vụ.']);
+                }
+                $pdo->prepare("DELETE FROM Project_Game34.Quest_Goods WHERE QuestID = ?")->execute([$questId]);
+                $st = $pdo->prepare("INSERT INTO Project_Game34.Quest_Goods
+                    (QuestID, RewardItemID, IsSelect, RewardItemValid, RewardItemCount, StrengthenLevel,
+                     AttackCompose, DefendCompose, AgilityCompose, LuckCompose, IsCount, IsBind)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                foreach ($rows as [$itemId, $count, $days, $str, $atk, $def, $agi, $luck, $isSelect, $isCount, $isBind]) {
+                    $st->execute([$questId, $itemId, $isSelect, $days, $count, $str, $atk, $def, $agi, $luck, $isCount, $isBind]);
+                }
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $e;
+            }
+            quest_change_result("Đã lưu vật phẩm thưởng cho nhiệm vụ #$questId.", $questId);
+
+        case 'quest_create':
+            $templateId = (int) ($in['templateId'] ?? 0);
+            $title = trim((string) ($in['title'] ?? ''));
+            $detail = trim((string) ($in['detail'] ?? ''));
+            $objective = trim((string) ($in['objective'] ?? ''));
+            $minLevel = (int) ($in['minLevel'] ?? 0);
+            $maxLevel = (int) ($in['maxLevel'] ?? 0);
+            $canRepeat = !empty($in['canRepeat']);
+            $repeatInterval = $canRepeat ? (int) ($in['repeatInterval'] ?? 0) : 0;
+            $repeatMax = $canRepeat ? (int) ($in['repeatMax'] ?? 0) : 0;
+            [$error, $rows] = quest_reward_rows((array) ($in['items'] ?? []));
+            if ($title === '' || mb_strlen($title) > 250 || mb_strlen($detail) > 1500
+                || mb_strlen($objective) > 50 || $minLevel < 1 || $maxLevel < $minLevel || $maxLevel > 200) {
+                $error = $error ?? 'Hãy nhập tiêu đề, mô tả hợp lệ và cấp độ từ 1 đến 200.';
+            } elseif ($canRepeat && ($repeatInterval < 1 || $repeatInterval > 3650 || $repeatMax < 1 || $repeatMax > 9999)) {
+                $error = $error ?? 'Nhiệm vụ lặp cần chu kỳ 1–3650 ngày và số lần tối đa 1–9999.';
+            } elseif (!$rows) {
+                $error = $error ?? 'Chọn ít nhất 1 vật phẩm thưởng.';
+            }
+            if ($error !== null) {
+                out(['error' => $error]);
+            }
+
+            $pdo = db();
+            $lockName = 'webshop_quest_id';
+            $locked = (int) $pdo->query("SELECT GET_LOCK(" . $pdo->quote($lockName) . ", 10)")->fetchColumn() === 1;
+            if (!$locked) {
+                out(['error' => 'Không thể khóa bộ cấp ID nhiệm vụ; hãy thử lại.']);
+            }
+            $failure = null;
+            $questId = 0;
+            try {
+                $pdo->beginTransaction();
+                $st = $pdo->prepare("SELECT * FROM Project_Game34.Quest
+                    WHERE ID = ? AND IsOther = 0 AND TimeMode = 0 AND QuestID <> 10
+                        AND PreQuestID IN ('0', '0,') AND NextQuestID IN ('0', '0,')");
+                $st->execute([$templateId]);
+                $template = $st->fetch();
+                $st = $pdo->prepare("SELECT CondictionID, CondictionType, CondictionTitle, Para1, Para2, isOpitional
+                    FROM Project_Game34.Quest_Condiction WHERE QuestID = ? ORDER BY CondictionID");
+                $st->execute([$templateId]);
+                $conditions = $st->fetchAll();
+                if (!$template || count($conditions) < 1 || count($conditions) > 4) {
+                    $failure = 'Mẫu không hợp lệ hoặc có số điều kiện ngoài phạm vi 1–4.';
+                    $pdo->rollBack();
+                } else {
+                    // QuestSite is a 200-byte completion bitset, so new quest IDs must stay within 1–1600.
+                    $usedIds = $pdo->query("SELECT ID FROM Project_Game34.Quest WHERE ID BETWEEN 1 AND 1600
+                        UNION SELECT QuestID FROM Project_Player34.QuestData WHERE QuestID BETWEEN 1 AND 1600")
+                        ->fetchAll(PDO::FETCH_COLUMN);
+                    $usedIds = array_fill_keys(array_map('intval', $usedIds), true);
+                    for ($candidate = 1600; $candidate >= 1; $candidate--) {
+                        if (!isset($usedIds[$candidate])) {
+                            $questId = $candidate;
+                            break;
+                        }
+                    }
+                    if ($questId === 0) {
+                        $failure = 'Không còn ID nhiệm vụ trống trong giới hạn hoàn thành của game (1–1600).';
+                        $pdo->rollBack();
+                    } else {
+                        $columns = [
+                            'ID', 'QuestID', 'Title', 'Detail', 'Objective', 'NeedMinLevel', 'NeedMaxLevel',
+                            'PreQuestID', 'NextQuestID', 'IsOther', 'CanRepeat', 'RepeatInterval', 'RepeatMax',
+                            'RewardGP', 'RewardGold', 'RewardGiftToken', 'RewardOffer', 'RewardRiches', 'RewardBuffID',
+                            'RewardBuffDate', 'RewardMoney', 'RewardMedal', 'Rands', 'StartDate', 'EndDate',
+                            'RandDouble', 'TimeMode', 'MapID', 'AutoEquip', 'Rank', 'StarLev', 'NotMustCount',
+                        ];
+                        $values = [
+                            $questId, (int) $template['QuestID'], $title, $detail, $objective, $minLevel, $maxLevel,
+                            '0,', '0,', 0, $canRepeat ? 1 : 0, $repeatInterval, $repeatMax,
+                            0, 0, 0, 0, 0, 0, 0, 0, 0, '0.00',
+                            '2000-01-01 00:00:00.000', '2050-12-31 23:59:59.000', 1, 0, 0, 0, '', 0,
+                            (int) $template['NotMustCount'],
+                        ];
+                        $quotedColumns = '`' . implode('`,`', $columns) . '`';
+                        $placeholders = implode(',', array_fill(0, count($columns), '?'));
+                        $st = $pdo->prepare("INSERT INTO Project_Game34.Quest ($quotedColumns) VALUES ($placeholders)");
+                        $st->execute($values);
+
+                        $st = $pdo->prepare("INSERT INTO Project_Game34.Quest_Condiction
+                            (QuestID, CondictionID, CondictionType, CondictionTitle, Para1, Para2, isOpitional)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)");
+                        foreach ($conditions as $condition) {
+                            $st->execute([
+                                $questId, (int) $condition['CondictionID'], (int) $condition['CondictionType'],
+                                (string) $condition['CondictionTitle'], (int) $condition['Para1'],
+                                (int) $condition['Para2'], (int) $condition['isOpitional'],
+                            ]);
+                        }
+                        $st = $pdo->prepare("INSERT INTO Project_Game34.Quest_Goods
+                            (QuestID, RewardItemID, IsSelect, RewardItemValid, RewardItemCount, StrengthenLevel,
+                             AttackCompose, DefendCompose, AgilityCompose, LuckCompose, IsCount, IsBind)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                        foreach ($rows as [$itemId, $count, $days, $str, $atk, $def, $agi, $luck, $isSelect, $isCount, $isBind]) {
+                            $st->execute([$questId, $itemId, $isSelect, $days, $count, $str, $atk, $def, $agi, $luck, $isCount, $isBind]);
+                        }
+                        $pdo->commit();
+                    }
+                }
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $e;
+            } finally {
+                $pdo->query("SELECT RELEASE_LOCK(" . $pdo->quote($lockName) . ")");
+            }
+            if ($failure !== null) {
+                out(['error' => $failure]);
+            }
+            quest_change_result("Đã tạo nhiệm vụ #$questId.", $questId);
+
         case 'drop_add':
             // [{id, count, rate}] for one dungeon and difficulty; items unbound, permanent, not strengthened
             $pve = (int) ($in['pve'] ?? 0);
@@ -223,11 +470,32 @@ try {
             if (!$rows) {
                 out(['error' => 'Hãy chọn ít nhất 1 vật phẩm.']);
             }
-            $st = db()->prepare("INSERT INTO Project_Player34.Webshop_Dungeon_Drop (PveID, HardLevel, TemplateID, Count, Rate) VALUES (?, ?, ?, ?, ?)");
-            foreach ($rows as $r) {
-                $st->execute($r);
+            $pdo = db();
+            $pdo->beginTransaction();
+            try {
+                if ($hard === -1) {
+                    $st = $pdo->prepare("DELETE FROM Project_Player34.Webshop_Dungeon_Drop WHERE PveID = ?");
+                    $st->execute([$pve]);
+                } else {
+                    $st = $pdo->prepare("DELETE FROM Project_Player34.Webshop_Dungeon_Drop WHERE PveID = ? AND HardLevel = ?");
+                    $st->execute([$pve, $hard]);
+                }
+                $st = $pdo->prepare("INSERT INTO Project_Player34.Webshop_Dungeon_Drop (PveID, HardLevel, TemplateID, Count, Rate) VALUES (?, ?, ?, ?, ?)");
+                foreach ($rows as $r) {
+                    $st->execute($r);
+                }
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $e;
             }
-            out(['ok' => 'Đã thêm ' . count($rows) . ' vật phẩm rớt. Máy chủ game áp dụng trong vòng 1 phút.']);
+            [$resourceOk, $resourceWarning] = rebuild_request_resource('LoadPVEItems');
+            out([
+                'ok' => 'Đã thay danh sách rớt bài cho phó bản/độ khó này bằng ' . count($rows) . ' vật phẩm đã chọn. Máy chủ nhận cấu hình trong tối đa 1 phút.',
+                'warning' => $resourceOk ? '' : $resourceWarning,
+            ]);
 
         case 'sendmoney':
             $to = trim((string) ($in['user'] ?? ''));

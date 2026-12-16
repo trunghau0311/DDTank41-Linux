@@ -41,6 +41,13 @@ ask() {  # ask "question" default -> REPLY (EOF = huy, tra ve 1)
     REPLY="${REPLY%$'\r'}"
   fi
 }
+build_mode_name() {
+  case "$1" in
+    all) echo "Full (tat ca service)" ;;
+    changed) echo "Chi build phan co thay doi" ;;
+    *) echo "chua chon" ;;
+  esac
+}
 yes_no() {  # yes_no "question" Y|N
   local d="$2" a=""
   read -r -p "$1 ($( [ "$d" = Y ] && echo "Y/n" || echo "y/N" )): " a || return 1
@@ -86,6 +93,9 @@ load_conf() {
   GAME_PORT="${GAME_PORT:-16200}"
   BUILD_RID="$(get_kv "$SETTINGS" BUILD_RID)"
   BUILD_RID="${BUILD_RID:-linux-arm64}"
+  BUILD_MODE="$(get_kv "$SETTINGS" BUILD_MODE)"
+  BUILD_MODE="${BUILD_MODE:-changed}"
+  case "$BUILD_MODE" in all|changed) ;; *) BUILD_MODE=changed ;; esac
 }
 
 # ---------- saved servers ----------
@@ -421,7 +431,7 @@ change_domain() {
 
 # ---------- 2. build kind ----------
 choose_build() {
-  echo; echo "=== Chon loai server de build ==="
+  echo; echo "=== Chon loai may va che do build ==="
   echo "Dang chon: $(rid_name "$BUILD_RID")"
   echo
   echo "  1. ARM 64-bit: Raspberry Pi 3/4/5, Orange Pi 3/4/5, Rock Pi, TV box ARM..."
@@ -440,8 +450,23 @@ choose_build() {
   esac
   set_kv "$SETTINGS" BUILD_RID "$BUILD_RID"
   echo "Da chon: $(rid_name "$BUILD_RID")"
+  echo
+  echo "Che do hien tai: $(build_mode_name "$BUILD_MODE")"
+  echo "  1. Build full - build lai tat ca service"
+  echo "  2. Chi build service co ma / tai nguyen dau vao thay doi (mac dinh)"
+  echo "  0. Giu che do hien tai"
+  read -r -p "Chon che do build: " mode || return
+  mode="${mode//[$'\r' ]/}"
+  case "$mode" in
+    1) BUILD_MODE=all ;;
+    2) BUILD_MODE=changed ;;
+    0|"") ;;
+    *) echo "Lua chon khong hop le."; pause; return ;;
+  esac
+  set_kv "$SETTINGS" BUILD_MODE "$BUILD_MODE"
+  echo "Da chon: $(build_mode_name "$BUILD_MODE")"
   if yes_no "Build thu ngay tren may nay (khong upload)?" N; then
-    PI_RID="$BUILD_RID" DRY_RUN=1 bash deploy/upload-to-pi.sh && echo && echo "=== Build thu OK ===" \
+    PI_RID="$BUILD_RID" BUILD_MODE="$BUILD_MODE" DRY_RUN=1 bash deploy/upload-to-pi.sh && echo && echo "=== Build thu OK ===" \
       || echo "!!! Build thu loi - xem cac dong tren."
   fi
   pause
@@ -453,8 +478,8 @@ upload() {
   check_server || { pause; return; }
   set_kv "$SETTINGS" LAST_SERVER "$S_NAME"
   echo
-  echo "=== Build ($(rid_name "$BUILD_RID")) va upload len $S_NAME, link game http://${GAME_DOMAIN}:${GAME_PORT} ==="
-  if PI_HOST="$S_HOST" PI_PORT="$S_PORT" PI_USER="$S_USER" PI_PASS="$S_PASS" PI_DIR="$S_DIR" PI_RID="$BUILD_RID" \
+  echo "=== Build ($(rid_name "$BUILD_RID"), $(build_mode_name "$BUILD_MODE")) va upload len $S_NAME, link game http://${GAME_DOMAIN}:${GAME_PORT} ==="
+  if PI_HOST="$S_HOST" PI_PORT="$S_PORT" PI_USER="$S_USER" PI_PASS="$S_PASS" PI_DIR="$S_DIR" PI_RID="$BUILD_RID" BUILD_MODE="$BUILD_MODE" \
       DDTANK_PUBLIC_URL="http://${GAME_DOMAIN}:${GAME_PORT}" bash deploy/upload-to-pi.sh; then
     echo
     echo "=== XONG: server '$S_NAME' dang chay ban moi (dong menu thi server van chay) ==="
@@ -495,10 +520,11 @@ while true; do
   echo "=================== QUAN LY SERVER GUNNY ==================="
   echo "  Link game : http://${GAME_DOMAIN}:${GAME_PORT}"
   echo "  Build cho : $(rid_name "$BUILD_RID")"
+  echo "  Build mode: $(build_mode_name "$BUILD_MODE")"
   echo "  Server da luu: $(grep -cv '^[[:space:]]*$' "$SERVERS" 2>/dev/null || true)"
   echo "============================================================"
   echo "  1. Doi domain (link) server"
-  echo "  2. Chon loai server de build (Raspberry Pi, Orange Pi, Ubuntu x64...)"
+  echo "  2. Chon loai may va che do build"
   echo "  3. Build va upload len server, chay dich vu"
   echo "  4. Sua mat khau DB (ddtank) - khi Fighting bao login failed"
   echo "  5. Giai nen resource-cache tu GitHub len server (neu chua co)"

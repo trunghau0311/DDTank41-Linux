@@ -114,6 +114,11 @@ namespace Game.Logic
 
         public PveInfo Info => m_info;
 
+        public override bool HasCustomDungeonDropOverride =>
+            base.RoomType == eRoomType.Dungeon
+            && m_info != null
+            && DungeonDropMgr.HasConfiguredDrops(m_info.ID, m_hardLevel);
+
         public int BossCardCount
         {
             get
@@ -978,14 +983,6 @@ namespace Game.Logic
             {
                 player.CanTakeOut = num;
                 player.PlayerDetail.OnGameOver(this, IsWin, player.GainGP, isSpanArea: false, CoupleFight(player), player.Blood, base.PlayerCount);
-                if (IsWin && base.RoomType == eRoomType.Dungeon && m_info != null)
-                {
-                    foreach (ItemInfo drop in DungeonDropMgr.Roll(m_info.ID, m_hardLevel))
-                    {
-                        player.PlayerDetail.AddTemplate(drop, eBageType.TempBag, drop.Count, eGameView.dungeonTypeGet);
-                        player.PlayerDetail.SendMessage($"Bạn nhận được {drop.Template.Name} x{drop.Count} từ phó bản.");
-                    }
-                }
                 pkg.WriteInt(player.PlayerDetail.PlayerCharacter.ID);
                 pkg.WriteInt(player.TotalAllKill);  //_loc7_.killGP = _loc2_.readInt();
                 pkg.WriteInt(player.TotalAllHurt); //_loc7_.hertGP = _loc2_.readInt();
@@ -1505,7 +1502,10 @@ namespace Game.Logic
         public void ShowBigBox()
         {
             List<ItemInfo> info = null;
-            DropInventory.CopyDrop(m_missionInfo.Id, SessionId, ref info);
+            if (!HasCustomDungeonDropOverride)
+            {
+                DropInventory.CopyDrop(m_missionInfo.Id, SessionId, ref info);
+            }
             List<int> BhV2sgMkjBpUnK7WcH = new List<int>();
             if (info != null)
             {
@@ -1935,13 +1935,26 @@ namespace Game.Logic
             int id = m_missionInfo.Id;
             foreach (int num6 in list)
             {
-                List<ItemInfo> list2 = DropInventory.CopySystemDrop(id, list.Count);
-                if (list2 != null)
+                templateID = 0;
+                count = 0;
+                if (HasCustomDungeonDropOverride && m_info != null)
                 {
-                    foreach (ItemInfo item in list2)
+                    if (DungeonDropMgr.TryRollCard(m_info.ID, m_hardLevel, out ItemInfo customDrop) && customDrop != null)
                     {
-                        templateID = item.TemplateID;
-                        count = item.Count;
+                        templateID = customDrop.TemplateID;
+                        count = customDrop.Count;
+                    }
+                }
+                else
+                {
+                    List<ItemInfo> list2 = DropInventory.CopySystemDrop(id, list.Count);
+                    if (list2 != null)
+                    {
+                        foreach (ItemInfo item in list2)
+                        {
+                            templateID = item.TemplateID;
+                            count = item.Count;
+                        }
                     }
                 }
                 pkg.WriteByte((byte)num6);
@@ -1998,11 +2011,7 @@ namespace Game.Logic
                 if (player.IsActive && player.CanTakeOut > 0)
                 {
                     //player.HasPaymentTakeCard = true;
-                    int canTakeOut = player.CanTakeOut;
-                    for (int i = 0; i < canTakeOut; i++)
-                    {
-                        TakeCard(player);
-                    }
+                    CompleteRemainingCardPicks(player);
                 }
             }
             SendShowCards();
@@ -2126,11 +2135,7 @@ namespace Game.Logic
                     if (player.IsActive && player.CanTakeOut > 0)
                     {
                         player.HasPaymentTakeCard = true;
-                        int canTakeOut = player.CanTakeOut;
-                        for (int i = 0; i < canTakeOut; i++)
-                        {
-                            TakeCard(player);
-                        }
+                        CompleteRemainingCardPicks(player);
                     }
                 }
                 if (base.RoomType == eRoomType.Dungeon)
@@ -2173,6 +2178,22 @@ namespace Game.Logic
             OnGameStopped();
         }
 
+        internal void CompleteRemainingCardPicks(Player player)
+        {
+            if (HasCustomDungeonDropOverride)
+            {
+                player.CanTakeOut = 0;
+                player.FinishTakeCard = true;
+                return;
+            }
+
+            int remainingCards = player.CanTakeOut;
+            for (int i = 0; i < remainingCards; i++)
+            {
+                TakeCard(player);
+            }
+        }
+
         public override bool TakeCard(Player player)
         {
             int index = 0;
@@ -2213,28 +2234,41 @@ namespace Game.Logic
             List<ItemInfo> list = null;
             int id = 0;
             id = ((TakeCardId == 0) ? m_missionInfo.Id : TakeCardId);
-            if (DropInventory.CopyDrop(id, 1, ref list))
+            ItemInfo customDrop = null;
+            bool useCustomDrops = base.RoomType == eRoomType.Dungeon
+                && m_info != null
+                && DungeonDropMgr.TryRollCard(m_info.ID, m_hardLevel, out customDrop);
+            if (useCustomDrops)
             {
-                if (list != null)
+                if (customDrop != null)
                 {
-                    foreach (ItemInfo info in list)
+                    list = new List<ItemInfo> { customDrop };
+                }
+            }
+            else
+            {
+                DropInventory.CopyDrop(id, 1, ref list);
+            }
+            if (list != null)
+            {
+                foreach (ItemInfo info in list)
+                {
+                    ShopMgr.FindSpecialItemInfo(info, ref gold, ref money, ref giftToken, ref medal, ref honor, ref hardCurrency, ref token, ref dragonToken, ref magicStonePoint);
+                    if (info != null && info.TemplateID > 0)
                     {
-                        ShopMgr.FindSpecialItemInfo(info, ref gold, ref money, ref giftToken, ref medal, ref honor, ref hardCurrency, ref token, ref dragonToken, ref magicStonePoint);
-                        if (info != null && info.TemplateID > 0)
-                        {
-                            templateID = info.TemplateID;
-                            count = info.Count;
-                            player.PlayerDetail.AddTemplate(info, eBageType.TempBag, info.Count, eGameView.dungeonTypeGet);
-                        }
-                        if (info.IsTips)
-                        {
-                            player.PlayerDetail.PVERewardNotice($"[{player.PlayerDetail.ZoneName}] Chúc mừng người chơi [{player.PlayerDetail.PlayerCharacter.NickName}] tại phó bản {MissionInfo.Name} nhận được vật phẩm {info.TemplateID} x{info.Count}. ", info.ItemID, info.TemplateID);
-                            player.PlayerDetail.AddLog("TakeCard PVE: ", "MissionName: " + MissionInfo.Name + "|Name: " + info.Name + "|Count: " + info.Count);
-                        }
+                        templateID = info.TemplateID;
+                        count = info.Count;
+                        player.PlayerDetail.AddTemplate(info, eBageType.TempBag, info.Count, eGameView.dungeonTypeGet);
+                    }
+                    if (info.IsTips)
+                    {
+                        player.PlayerDetail.PVERewardNotice($"[{player.PlayerDetail.ZoneName}] Chúc mừng người chơi [{player.PlayerDetail.PlayerCharacter.NickName}] tại phó bản {MissionInfo.Name} nhận được vật phẩm {info.TemplateID} x{info.Count}. ", info.ItemID, info.TemplateID);
+                        player.PlayerDetail.AddLog("TakeCard PVE: ", "MissionName: " + MissionInfo.Name + "|Name: " + info.Name + "|Count: " + info.Count);
                     }
                 }
                 gold = GameProperties.MatchRate(gold, GameProperties.MatchGoldRate);
                 money = GameProperties.MatchRate(money, GameProperties.MatchMoneyRate);
+                giftToken = GameProperties.MatchRate(giftToken, GameProperties.MatchGiftTokenRate);
                 player.PlayerDetail.AddGold(gold);
                 player.PlayerDetail.AddMoney(money);
                 player.PlayerDetail.LogAddMoney(AddMoneyType.Award, AddMoneyType.Award_TakeCard, player.PlayerDetail.PlayerCharacter.ID, money, player.PlayerDetail.PlayerCharacter.Money);

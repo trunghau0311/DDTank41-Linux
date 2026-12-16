@@ -1,261 +1,197 @@
 package ddt.view
 {
-   import activeEvents.ActiveEventsManager;
-   import activeEvents.data.ActiveEventsInfo;
    import com.pickgliss.events.FrameEvent;
-   import com.pickgliss.loader.BaseLoader;
-   import com.pickgliss.loader.LoaderEvent;
-   import com.pickgliss.loader.LoaderManager;
-   import com.pickgliss.ui.AlertManager;
    import com.pickgliss.ui.ComponentFactory;
    import com.pickgliss.ui.LayerManager;
    import com.pickgliss.ui.controls.Frame;
+   import com.pickgliss.ui.controls.ScrollPanel;
    import com.pickgliss.ui.controls.TextButton;
-   import com.pickgliss.ui.controls.TextInput;
-   import com.pickgliss.ui.controls.alert.BaseAlerFrame;
-   import com.pickgliss.ui.image.ScaleBitmapImage;
-   import com.pickgliss.ui.text.FilterFrameText;
+   import com.pickgliss.ui.controls.container.VBox;
    import com.pickgliss.utils.ObjectUtils;
    import ddt.events.CrazyTankSocketEvent;
-   import ddt.manager.LanguageMgr;
-   import ddt.manager.PathManager;
    import ddt.manager.SocketManager;
-   import ddt.manager.SoundManager;
-   import ddt.utils.RequestVairableCreater;
-   import flash.display.Bitmap;
-   import flash.events.Event;
-   import flash.events.KeyboardEvent;
+   import flash.display.Sprite;
    import flash.events.MouseEvent;
-   import flash.events.TextEvent;
-   import flash.net.URLVariables;
-   
+   import flash.text.TextField;
+   import flash.text.TextFormat;
+
    public class NovicePlatinumCard extends Frame
    {
-       
-      
-      private var _bg:ScaleBitmapImage;
-      
-      private var _activityCardPSWII:Bitmap;
-      
-      private var _divisionLine:Bitmap;
-      
-      private var _iconGive:Bitmap;
-      
-      private var _textInput:TextInput;
-      
-      private var _awardTxt:FilterFrameText;
-      
-      private var _activeGetBtn:TextButton;
-      
-      private var _activeCloseBtn:TextButton;
-      
-      private var _activeEventsInfo:ActiveEventsInfo;
-      
+      private var _panel:ScrollPanel;
+      private var _list:VBox;
+      private var _message:TextField;
+      private var _claimPending:Boolean = false;
+
       public function NovicePlatinumCard()
       {
          super();
-         this.initView();
-         this.addEvent();
+         this.titleText = "Sự kiện";
+         this._list = new VBox();
+         this._list.spacing = 6;
+         this._panel = ComponentFactory.Instance.creatComponentByStylename("activeEvents.specialEventScroll");
+         this._panel.setView(this._list);
+         this.addToContent(this._panel);
+
+         this._message = new TextField();
+         this._message.defaultTextFormat = new TextFormat("Arial", 12, 0x542B16);
+         this._message.x = 0;
+         this._message.y = 305;
+         this._message.width = 480;
+         this._message.height = 45;
+         this._message.multiline = true;
+         this._message.wordWrap = true;
+         this._message.selectable = false;
+         this._message.mouseEnabled = false;
+         this.addToContent(this._message);
+
+         this.addEventListener(FrameEvent.RESPONSE, this.__frameResponse);
+         SocketManager.Instance.addEventListener(CrazyTankSocketEvent.SPECIAL_EVENT, this.__specialEventResponse);
       }
-      
-      private function initView() : void
+
+      public static function showFrame() : void
       {
-         this.titleText = LanguageMgr.GetTranslation("ddt.view.NovicePlatinumCard.titleText");
-         this._bg = ComponentFactory.Instance.creatComponentByStylename("core.activeEventsBg");
-         this.addToContent(this._bg);
-         this._activityCardPSWII = ComponentFactory.Instance.creatBitmap("asset.core.NovicePlatinumCard.activityCardPSWII");
-         this.addToContent(this._activityCardPSWII);
-         this._divisionLine = ComponentFactory.Instance.creatBitmap("asset.core.NovicePlatinumCard.divisionLine");
-         this.addToContent(this._divisionLine);
-         this._iconGive = ComponentFactory.Instance.creatBitmap("asset.core.NovicePlatinumCard.iconGive");
-         this.addToContent(this._iconGive);
-         this._textInput = ComponentFactory.Instance.creatComponentByStylename("core.NovicePlatinumCard.textInput");
-         this.addToContent(this._textInput);
-         this._awardTxt = ComponentFactory.Instance.creatComponentByStylename("core.NovicePlatinumCard.awardTxt");
-         this.addToContent(this._awardTxt);
-         this._activeGetBtn = ComponentFactory.Instance.creatComponentByStylename("core.NovicePlatinumCard.activeGetBtn");
-         this._activeGetBtn.text = LanguageMgr.GetTranslation("get");
-         this._activeGetBtn.enable = false;
-         this.addToContent(this._activeGetBtn);
-         this._activeCloseBtn = ComponentFactory.Instance.creatComponentByStylename("core.NovicePlatinumCard.activeCloseBtn");
-         this._activeCloseBtn.text = LanguageMgr.GetTranslation("cancel");
-         this.addToContent(this._activeCloseBtn);
+         var frame:NovicePlatinumCard = ComponentFactory.Instance.creatCustomObject("activeEvents.specialEventFrame") as NovicePlatinumCard;
+         frame.show();
       }
-      
-      private function addEvent() : void
-      {
-         addEventListener(FrameEvent.RESPONSE,this.__frameEventHandler);
-         this._textInput.addEventListener(TextEvent.TEXT_INPUT,this.__input);
-         this._textInput.addEventListener(Event.CHANGE,this.__onChange);
-         this._textInput.addEventListener(KeyboardEvent.KEY_DOWN,this.__textInputKeyDown);
-         this._activeGetBtn.addEventListener(MouseEvent.CLICK,this.__activeGetBtnClick);
-         this._activeCloseBtn.addEventListener(MouseEvent.CLICK,this.__activeCloseBtnClick);
-         SocketManager.Instance.addEventListener(CrazyTankSocketEvent.ACTIVE_PULLDOWN,this.__activeSocket);
-      }
-      
-      private function removeEvent() : void
-      {
-         removeEventListener(FrameEvent.RESPONSE,this.__frameEventHandler);
-         this._textInput.removeEventListener(TextEvent.TEXT_INPUT,this.__input);
-         this._textInput.removeEventListener(Event.CHANGE,this.__onChange);
-         this._textInput.removeEventListener(KeyboardEvent.KEY_DOWN,this.__textInputKeyDown);
-         this._activeGetBtn.removeEventListener(MouseEvent.CLICK,this.__activeGetBtnClick);
-         this._activeCloseBtn.removeEventListener(MouseEvent.CLICK,this.__activeCloseBtnClick);
-         SocketManager.Instance.removeEventListener(CrazyTankSocketEvent.ACTIVE_PULLDOWN,this.__activeSocket);
-      }
-      
-      protected function __activeSocket(param1:CrazyTankSocketEvent) : void
-      {
-         var _loc2_:Boolean = param1.pkg.readBoolean();
-         if(_loc2_)
-         {
-            this.dispose();
-         }
-         else
-         {
-            this._activeGetBtn.enable = true;
-         }
-      }
-      
-      private function __input(param1:TextEvent) : void
-      {
-         if(this._textInput.text.length + param1.text.length > 50)
-         {
-            param1.preventDefault();
-         }
-      }
-      
-      private function __onChange(param1:Event) : void
-      {
-         if(this._textInput.text != "")
-         {
-            this._activeGetBtn.enable = true;
-         }
-         else
-         {
-            this._activeGetBtn.enable = false;
-         }
-      }
-      
-      protected function __textInputKeyDown(param1:KeyboardEvent) : void
-      {
-         if(this._activeGetBtn.enable && param1.keyCode == 13)
-         {
-            this.__activeGetBtnClick();
-         }
-      }
-      
-      protected function __activeGetBtnClick(param1:MouseEvent = null) : void
-      {
-         var _loc2_:BaseAlerFrame = null;
-         SoundManager.instance.play("008");
-         if(this._textInput.text == "")
-         {
-            _loc2_ = AlertManager.Instance.simpleAlert(LanguageMgr.GetTranslation("AlertDialog.Info"),LanguageMgr.GetTranslation("tank.movement.MovementRightView.pass"),LanguageMgr.GetTranslation("ok"),LanguageMgr.GetTranslation("cancel"),true,false,false,2);
-            _loc2_.info.showCancel = false;
-            return;
-         }
-         this._activeGetBtn.enable = false;
-         SocketManager.Instance.out.sendActivePullDown(this._activeEventsInfo.ActiveID,this._textInput.text);
-      }
-      
+
       public function setup() : void
       {
-         var _loc3_:URLVariables = null;
-         var _loc4_:BaseLoader = null;
-         var _loc1_:Array = ActiveEventsManager.Instance.model.list;
-         if(_loc1_ == null)
-         {
-            this.dispose();
-            return;
-         }
-         var _loc2_:int = 0;
-         while(_loc2_ < _loc1_.length)
-         {
-            if(_loc1_[_loc2_].Type == 10)
-            {
-               this._activeEventsInfo = _loc1_[_loc2_] as ActiveEventsInfo;
-            }
-            _loc2_++;
-         }
-         if(this._activeEventsInfo)
-         {
-            _loc3_ = RequestVairableCreater.creatWidthKey(true);
-            _loc4_ = LoaderManager.Instance.creatLoader(PathManager.solveRequestPath("UserGetActiveState.ashx"),BaseLoader.REQUEST_LOADER,_loc3_);
-            _loc4_.addEventListener(LoaderEvent.COMPLETE,this.__loadComplete);
-            _loc4_.addEventListener(LoaderEvent.LOAD_ERROR,this.__loadError);
-            LoaderManager.Instance.startLoad(_loc4_);
-         }
-         else
-         {
-            this.dispose();
-         }
+         this.show();
       }
-      
-      protected function __loadComplete(param1:LoaderEvent) : void
-      {
-         param1.currentTarget.removeEventListener(LoaderEvent.COMPLETE,this.__loadComplete);
-         param1.currentTarget.removeEventListener(LoaderEvent.LOAD_ERROR,this.__loadError);
-         if(param1.loader.content == "True")
-         {
-            this._awardTxt.text = this._activeEventsInfo.Content;
-            this.show();
-         }
-         else
-         {
-            this.dispose();
-         }
-      }
-      
-      protected function __loadError(param1:LoaderEvent) : void
-      {
-         param1.currentTarget.removeEventListener(LoaderEvent.COMPLETE,this.__loadComplete);
-         param1.currentTarget.removeEventListener(LoaderEvent.LOAD_ERROR,this.__loadError);
-         this.dispose();
-      }
-      
+
       public function show() : void
       {
-         LayerManager.Instance.addToLayer(this,LayerManager.GAME_DYNAMIC_LAYER,true,LayerManager.ALPHA_BLOCKGOUND);
+         LayerManager.Instance.addToLayer(this, LayerManager.GAME_DYNAMIC_LAYER, true, LayerManager.ALPHA_BLOCKGOUND, true);
+         this.loadEvents();
       }
-      
-      protected function __activeCloseBtnClick(param1:MouseEvent) : void
+
+      private function loadEvents() : void
       {
-         this.dispose();
+         SocketManager.Instance.out.sendSpecialEvent(0);
       }
-      
-      private function __frameEventHandler(param1:FrameEvent) : void
+
+      private function __specialEventResponse(event:CrazyTankSocketEvent) : void
       {
-         SoundManager.instance.play("008");
-         switch(param1.responseCode)
+         var operation:int = event.pkg.readByte();
+         var success:Boolean = event.pkg.readBoolean();
+         if(operation == 0)
          {
-            case FrameEvent.ESC_CLICK:
-            case FrameEvent.CLOSE_CLICK:
-               this.dispose();
+            if(!success)
+            {
+               this._message.text = event.pkg.readUTF();
+               return;
+            }
+            this._list.disposeAllChildren();
+            var count:int = event.pkg.readInt();
+            if(count == 0)
+            {
+               this._list.addChild(this.createLabel("Hiện chưa có sự kiện đang diễn ra."));
+            }
+            for(var i:int = 0; i < count; i++)
+            {
+               var eventId:int = event.pkg.readInt();
+               var name:String = event.pkg.readUTF();
+               var startAt:String = event.pkg.readUTF();
+               var endAt:String = event.pkg.readUTF();
+               var items:String = event.pkg.readUTF();
+               var claimed:Boolean = event.pkg.readBoolean();
+               this._list.addChild(this.createEventRow(eventId, name, startAt, endAt, items, claimed));
+            }
+            this._panel.invalidateViewport();
+         }
+         else if(operation == 1)
+         {
+            this._claimPending = false;
+            this._message.text = event.pkg.readUTF();
+            this.loadEvents();
          }
       }
-      
+
+      private function createEventRow(eventId:int, name:String, startAt:String, endAt:String, items:String, claimed:Boolean) : Sprite
+      {
+         var row:Sprite = new Sprite();
+         row.graphics.beginFill(0xF5E2BB, 0.9);
+         row.graphics.drawRoundRect(0, 0, 475, 76, 8, 8);
+         row.graphics.endFill();
+
+         var title:TextField = new TextField();
+         title.defaultTextFormat = new TextFormat("Arial", 14, 0x6B270C, true);
+         title.text = name;
+         title.x = 8;
+         title.y = 3;
+         title.width = 365;
+         title.height = 22;
+         title.selectable = false;
+         title.mouseEnabled = false;
+         row.addChild(title);
+
+         var details:TextField = new TextField();
+         details.defaultTextFormat = new TextFormat("Arial", 11, 0x302010);
+         details.text = "Thời gian: " + startAt + " - " + endAt + "\nQuà: " + items;
+         details.x = 8;
+         details.y = 25;
+         details.width = 360;
+         details.height = 46;
+         details.multiline = true;
+         details.wordWrap = true;
+         details.selectable = false;
+         details.mouseEnabled = false;
+         row.addChild(details);
+
+         var claimButton:TextButton = ComponentFactory.Instance.creatComponentByStylename("activeEvents.activeGetBtn");
+         claimButton.x = 372;
+         claimButton.y = 23;
+         claimButton.width = 92;
+         claimButton.text = claimed ? "Đã nhận" : "Nhận quà";
+         claimButton.enable = !claimed && !this._claimPending;
+         claimButton.name = String(eventId);
+         claimButton.addEventListener(MouseEvent.CLICK, this.__claimClick);
+         row.addChild(claimButton);
+         return row;
+      }
+
+      private function createLabel(text:String) : TextField
+      {
+         var label:TextField = new TextField();
+         label.defaultTextFormat = new TextFormat("Arial", 13, 0xFFFFFF, true);
+         label.text = text;
+         label.width = 470;
+         label.height = 28;
+         label.selectable = false;
+         label.mouseEnabled = false;
+         return label;
+      }
+
+      private function __claimClick(event:MouseEvent) : void
+      {
+         var button:TextButton = event.currentTarget as TextButton;
+         if(button && !this._claimPending)
+         {
+            this._claimPending = true;
+            button.enable = false;
+            SocketManager.Instance.out.sendSpecialEvent(1, int(button.name));
+         }
+      }
+
+      private function __frameResponse(event:FrameEvent) : void
+      {
+         if(event.responseCode == FrameEvent.ESC_CLICK || event.responseCode == FrameEvent.CLOSE_CLICK)
+         {
+            this.dispose();
+         }
+      }
+
       override public function dispose() : void
       {
+         this.removeEventListener(FrameEvent.RESPONSE, this.__frameResponse);
+         SocketManager.Instance.removeEventListener(CrazyTankSocketEvent.SPECIAL_EVENT, this.__specialEventResponse);
+         ObjectUtils.disposeObject(this._panel);
+         this._panel = null;
+         ObjectUtils.disposeObject(this._list);
+         this._list = null;
+         ObjectUtils.disposeObject(this._message);
+         this._message = null;
          super.dispose();
-         this.removeEvent();
-         this._activeEventsInfo = null;
-         ObjectUtils.disposeObject(this._bg);
-         this._bg = null;
-         ObjectUtils.disposeObject(this._activityCardPSWII);
-         this._activityCardPSWII = null;
-         ObjectUtils.disposeObject(this._divisionLine);
-         this._divisionLine = null;
-         ObjectUtils.disposeObject(this._iconGive);
-         this._iconGive = null;
-         ObjectUtils.disposeObject(this._textInput);
-         this._textInput = null;
-         ObjectUtils.disposeObject(this._awardTxt);
-         this._awardTxt = null;
-         ObjectUtils.disposeObject(this._activeGetBtn);
-         this._activeGetBtn = null;
-         ObjectUtils.disposeObject(this._activeCloseBtn);
-         this._activeCloseBtn = null;
          if(parent)
          {
             parent.removeChild(this);

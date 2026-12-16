@@ -1,6 +1,6 @@
 <?php
 // Player tab of the webshop: log in with the game account, browse items by category or name and get them
-// free in the in-game mail (api.php?action=claim), redeem giftcodes.
+// free in the in-game mail (api.php?action=claim).
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
 start_session();
@@ -31,8 +31,6 @@ try {
             session_destroy();
             header('Location: ./');
             exit;
-        } elseif ($user !== null && $action === 'giftcode') {
-            [$ok, $msg] = redeem_giftcode($user, strtoupper(trim((string) ($_POST['code'] ?? ''))));
         } elseif ($user !== null && $action === 'event') {
             [$ok, $msg] = claim_event($user, (int) ($_POST['id'] ?? 0));
         }
@@ -41,64 +39,6 @@ try {
     error_log('webshop: ' . $e);
     $ok = false;
     $msg = 'Lỗi máy chủ, thử lại sau.';
-}
-
-function redeem_giftcode(string $user, string $code): array
-{
-    if ($code === '') {
-        return [false, 'Hãy nhập giftcode.'];
-    }
-    if (find_character($user) === null) {
-        return [false, 'Tài khoản chưa tạo nhân vật trong game.'];
-    }
-    $pdo = db();
-    obtainable_ready();  // may build the item list: not inside the transaction below
-    $pdo->beginTransaction();
-    try {
-        $st = $pdo->prepare("SELECT * FROM Project_Player34.Webshop_Giftcode WHERE Code = ? FOR UPDATE");
-        $st->execute([$code]);
-        $gc = $st->fetch();
-        $error = null;
-        if (!$gc) {
-            $error = 'Giftcode không tồn tại.';
-        } elseif ($gc['ExpiresAt'] !== null && strtotime($gc['ExpiresAt']) < time()) {
-            $error = 'Giftcode đã hết hạn.';
-        } elseif ((int) $gc['MaxUses'] > 0 && (int) $gc['Used'] >= (int) $gc['MaxUses']) {
-            $error = 'Giftcode đã hết lượt sử dụng.';
-        } else {
-            $st = $pdo->prepare("SELECT 1 FROM Project_Player34.Webshop_Giftcode_Use WHERE Code = ? AND UserName = ?");
-            $st->execute([$code, $user]);
-            if ($st->fetchColumn()) {
-                $error = 'Bạn đã dùng giftcode này rồi.';
-            }
-        }
-        if ($error !== null) {
-            $pdo->rollBack();
-            return [false, $error];
-        }
-        $pdo->prepare("INSERT INTO Project_Player34.Webshop_Giftcode_Use (Code, UserName) VALUES (?, ?)")->execute([$code, $user]);
-        $pdo->prepare("UPDATE Project_Player34.Webshop_Giftcode SET Used = Used + 1 WHERE Code = ?")->execute([$code]);
-        $items = parse_code_items($gc['Items']);
-        foreach ($items as [$tid]) {
-            if (!is_obtainable((int) $tid)) {
-                $pdo->rollBack();
-                return [false, 'Giftcode này có vật phẩm không còn được phép gửi (ID ' . (int) $tid . '). Báo GM tạo mã khác.'];
-            }
-        }
-        [$sent, $text] = send_items($user, $items, 'Giftcode ' . $code, 'Quà từ giftcode ' . $code . '.');
-        if (!$sent) {
-            $pdo->rollBack();
-            return [false, 'Gửi quà thất bại: ' . $text];
-        }
-        $pdo->commit();
-        log_send($user, 'giftcode', $code . ' ' . $gc['Items']);
-        return [true, 'Nhập giftcode thành công! Quà đã gửi vào thư trong game: ' . item_names($items)];
-    } catch (Throwable $e) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-        throw $e;
-    }
 }
 
 /** The events running now, each with Claimed = 1 when $user has taken its gift. */
@@ -113,7 +53,7 @@ function active_events(string $user): array
     return $st->fetchAll();
 }
 
-/** Sends the gift of a running event once per account (same checks as a giftcode). */
+/** Sends the gift of a running event once per account. */
 function claim_event(string $user, int $id): array
 {
     if (find_character($user) === null) {
@@ -230,15 +170,6 @@ $limit = cfg()['daily_limit'];
     </table>
 </div>
 <?php endif; ?>
-
-<div class="box">
-    <form method="post" class="row">
-        <?= csrf_field() ?>
-        <input type="hidden" name="action" value="giftcode">
-        <label>Giftcode <input name="code" required maxlength="32" placeholder="Nhập giftcode"></label>
-        <button>Nhận quà</button>
-    </form>
-</div>
 
 <div class="box">
     <h2>Vật phẩm</h2>

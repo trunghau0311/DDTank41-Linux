@@ -58,6 +58,32 @@ All in the 162xx range:
 | 16202 | Road, the game server. Reached through Tank.Web at `/socket/16202`. | inside the container |
 | 16203, 16205, 16206 | Center: login and server coordination. | inside the container |
 | 16204 | Fighting: matchmaking and battles. | inside the container |
+| 16210 | Webshop: player shop and GM tools. | public by default; can be bound to localhost |
+
+## System architecture
+
+```text
+Players --HTTP/WebSocket--> Tank.Web (:16200) --WebSocket proxy--> Road (:16202)
+                                                                  |
+                                                   Center (:16203, :16205, :16206)
+                                                                  |
+                                                   Fighting (:16204)
+
+Players/GM --> Webshop, PHP/Apache (:16210) --> MariaDB (:16207)
+                         |                         ^
+                         +--> GameAdmin.Web (:16201)
+```
+
+- **Tank.Web** serves the login/game pages, game HTTP APIs and resources. It proxies the browser's WebSocket
+  connection to Road. The `.ashx.cs` request handlers in `Tank.Request` are compiled into `Tank.Web`; `Tank.Request`
+  is not a separate runtime DLL.
+- **Road**, **Center** and **Fighting** are the .NET game services. Fighting runs the battle logic in `Game.Logic`;
+  shared configuration and database access are in `Bussiness` and `SqlDataProvider`.
+- **Webshop** is the PHP/Apache front end for player item claims and GM tools. It reads/writes webshop data in
+  MariaDB and calls **GameAdmin.Web** for game-server actions.
+- The webshop's battle-rate controls save `MatchMoneyRate`, `MatchGoldRate`, `MatchExperienceRate` and
+  `MatchGiftTokenRate` in `Server_Config`. `GameAdmin.Web` asks Center to reload game properties; battle services
+  then use those settings when calculating rewards. Details are in [CHANGES.md](CHANGES.md).
 
 ### Behind nginx (domain and HTTPS)
 
@@ -184,7 +210,7 @@ described at the top of `deploy/patch-client.sh`.
 
 To change the client: edit the class in `Source Flash/src`, add it to `CLASSES` in `deploy/patch-client.sh`,
 then rebuild `2.png` with [JPEXS FFDec](https://github.com/jindrapetrik/jpexs-decompiler/releases) 26.5.0
-(needs Java):
+(needs Java and Python 3):
 
 ```bash
 FFDEC=/path/to/ffdec.jar deploy/patch-client.sh

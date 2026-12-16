@@ -5,7 +5,7 @@
 # Run from Windows with upload_pi.cmd (needs Git for Windows, the .NET SDK and PuTTY: plink, pscp).
 #
 #   DDTANK_PUBLIC_URL (e.g. http://vlcm.ddns.net:16200), if set, replaces the game link in the Pi's .env.
-#   PI_HOST, PI_USER, PI_PORT, PI_DIR, PI_RID can be set in the environment to override the defaults below.
+#   PI_HOST, PI_USER, PI_PORT, PI_DIR, PI_RID and BUILD_MODE can be set in the environment.
 set -euo pipefail
 
 PI_HOST="${PI_HOST:-192.168.70.230}"
@@ -21,10 +21,20 @@ else
   REMOTE_CD="~/'${PI_DIR}'"; SCP_DIR="~/${PI_DIR}"
 fi
 PI_RID="${PI_RID:-linux-arm64}"               # Raspberry Pi 4/5 with a 64-bit OS
+case "$PI_RID" in linux-arm64|linux-x64) ;; *) echo "PI_RID khong hop le: $PI_RID"; exit 1 ;; esac
+BUILD_MODE="${BUILD_MODE:-changed}"
+case "$BUILD_MODE" in all|changed) ;; *) echo "BUILD_MODE phai la all hoac changed."; exit 1 ;; esac
 DDTANK_PUBLIC_URL="${DDTANK_PUBLIC_URL:-}"
 [[ -z "$DDTANK_PUBLIC_URL" || "$DDTANK_PUBLIC_URL" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$ ]] \
   || { echo "DDTANK_PUBLIC_URL khong hop le: $DDTANK_PUBLIC_URL"; exit 1; }
 SERVICES="Center.Service Fighting.Service Road.Service Tank.Web GameAdmin.Web"
+declare -A SERVICE_PROJECTS=(
+  [Center.Service]="Center.Service Center.Server Bussiness Game.Base SqlDataProvider"
+  [Fighting.Service]="Fighting.Service Fighting.Server Game.Logic Bussiness Game.Base SqlDataProvider GameData"
+  [Road.Service]="Road.Service Game.Server Game.Logic Bussiness Game.Base SqlDataProvider GameData"
+  [Tank.Web]="Tank.Web Tank.Flash Tank.Request Bussiness Game.Base Road.Flash SqlDataProvider"
+  [GameAdmin.Web]="GameAdmin.Web Tank.Web/CaseInsensitiveFileProvider.cs Bussiness SqlDataProvider"
+)
 
 cd "$(dirname "$0")/.."
 command -v dotnet >/dev/null || { echo "Khong tim thay dotnet. Cai .NET SDK 8 tro len: https://dotnet.microsoft.com/download"; exit 1; }
@@ -37,6 +47,8 @@ PSCP="$(command -v pscp || echo "/c/Program Files/PuTTY/pscp.exe")"
 # otherwise every upload drags in files from the wrong repository and the server gets mixed code.
 UPSTREAM="$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || true)"
 BASE="$(git merge-base HEAD "${UPSTREAM:-origin/main}" 2>/dev/null || git rev-parse HEAD)"
+CACHE_ROOT="deploy/local/build-cache/$PI_RID"
+mkdir -p "$CACHE_ROOT"
 
 # Paths that differ only by upper/lower case: Windows keeps one of them, so they always look changed. Skip them.
 COLLIDE="$(git ls-files | tr '[:upper:]' '[:lower:]' | sort | uniq -d)"
@@ -63,8 +75,9 @@ if [ ${#FILES[@]} -eq 0 ]; then echo "  (khong co)"; else printf '  %s\n' "${FIL
 echo
 
 STAGE="$(mktemp -d)"
-trap 'rm -rf "$STAGE"' EXIT
-mkdir -p "$STAGE/files"
+CACHE_STAGE="$(mktemp -d "$CACHE_ROOT/.stage.XXXXXX")"
+trap 'rm -rf "$STAGE" "$CACHE_STAGE"' EXIT
+mkdir -p "$STAGE/files" "$CACHE_STAGE"
 for f in "${FILES[@]}"; do
   mkdir -p "$STAGE/files/$(dirname "$f")"
   # Let git normalise the file as it would on commit: CRLF -> LF (Linux line endings), but files marked -text
@@ -73,13 +86,64 @@ for f in "${FILES[@]}"; do
   git cat-file -p "$blob" > "$STAGE/files/$f"
 done
 
-echo "=== Build server tren PC cho Pi (${PI_RID}) ( $(date '+%H:%M:%S') ) ==="
-PREBUILT="$STAGE/files/deploy/docker/prebuilt"
+service_fingerprint() {
+  local service="$1" path
+  {
+    printf 'RID=%s\nSDK=%s\n' "$PI_RID" "$(dotnet --version)"
+    for path in global.json Directory.Build.props Directory.Build.targets Directory.Packages.props NuGet.Config NuGet.config; do
+      [ ! -f "$path" ] || sha256sum "$path"
+    done
+    for path in ${SERVICE_PROJECTS[$service]}; do
+      if [ -d "$path" ]; then
+        find "$path" -type d \( -name bin -o -name obj -o -name .vs \) -prune -o -type f -print0
+      elif [ -f "$path" ]; then
+        printf '%s\0' "$path"
+      fi
+    done | sort -z | xargs -0 -r sha256sum
+  } | sha256sum | cut -d' ' -f1
+}
+
+declare -A SERVICE_FINGERPRINTS=()
+BUILD_SERVICES=()
 for p in $SERVICES; do
+  fingerprint="$(service_fingerprint "$p")"
+  SERVICE_FINGERPRINTS["$p"]="$fingerprint"
+  output="$CACHE_ROOT/prebuilt/$p"
+  stamp="$CACHE_ROOT/$p.sha256"
+  cached_fingerprint=""
+  [ ! -f "$stamp" ] || read -r cached_fingerprint < "$stamp" || true
+  if [ "$BUILD_MODE" = all ] || [ ! -d "$output" ] || [ "$cached_fingerprint" != "$fingerprint" ]; then
+    BUILD_SERVICES+=("$p")
+  else
+    echo "Reuse ban build cache: $p"
+  fi
+done
+
+echo "=== Build mode: $BUILD_MODE; services can build: ${BUILD_SERVICES[*]:-(none)} ==="
+echo "=== Build server tren PC cho Pi (${PI_RID}) ( $(date '+%H:%M:%S') ) ==="
+for p in "${BUILD_SERVICES[@]}"; do
   echo "--- $p"
+  output_tmp="$CACHE_STAGE/$p"
+  mkdir -p "$output_tmp"
   dotnet publish "$p/$p.csproj" -c Release -r "$PI_RID" --self-contained false \
-    -o "$(cygpath -w "$PREBUILT/$p")" -nologo -v q -clp:ErrorsOnly \
+    -o "$(cygpath -w "$output_tmp")" -nologo -v q -clp:ErrorsOnly \
     || { echo "!!! BUILD LOI o $p - sua loi roi chay lai"; exit 1; }
+
+  output="$CACHE_ROOT/prebuilt/$p"
+  mkdir -p "$(dirname "$output")"
+  if [ -d "$output" ]; then mv "$output" "$CACHE_STAGE/old-$p"; fi
+  mv "$output_tmp" "$output"
+  printf '%s\n' "${SERVICE_FINGERPRINTS[$p]}" > "$CACHE_STAGE/$p.sha256"
+  mv "$CACHE_STAGE/$p.sha256" "$CACHE_ROOT/$p.sha256"
+done
+
+PREBUILT="$STAGE/files/deploy/docker/prebuilt"
+mkdir -p "$PREBUILT"
+for p in $SERVICES; do
+  output="$CACHE_ROOT/prebuilt/$p"
+  [ -d "$output" ] || { echo "!!! Thieu build cache $p; chay lai voi BUILD_MODE=all."; exit 1; }
+  mkdir -p "$PREBUILT/$p"
+  cp -a "$output/." "$PREBUILT/$p/"
 done
 find "$PREBUILT" -name '*.pdb' -delete
 # Never ship appSettings.local.config from the code machine: it holds that PC's own MariaDB

@@ -18,6 +18,7 @@ package ddt.manager
    import ddt.data.socket.ePackageType;
    import ddt.utils.CrytoUtils;
    import email.manager.MailManager;
+   import flash.geom.Point;
    import flash.utils.ByteArray;
    import inviteFriends.data.InviteFriendPackageType;
    import labyrinth.data.LabyrinthPackageType;
@@ -27,6 +28,7 @@ package ddt.manager
    import road7th.comm.PackageOut;
    import road7th.math.randRange;
    import trainer.controller.WeakGuildManager;
+   import worldboss.model.WorldBossGamePackageType;
    import lanternriddles.data.LanternriddlesPackageType;
    import chickActivation.ChickActivationType;
    import gemstone.info.GemstnoeSendInfo;
@@ -652,6 +654,17 @@ package ddt.manager
          _loc3_.writeInt(param1);
          _loc3_.writeUTF(param2);
          this.sendPackage(_loc3_);
+      }
+
+      public function sendSpecialEvent(operation:int, eventId:int = 0) : void
+      {
+         var pkg:PackageOut = new PackageOut(ePackageType.SPECIAL_EVENT);
+         pkg.writeByte(operation);
+         if(operation == 1)
+         {
+            pkg.writeInt(eventId);
+         }
+         this.sendPackage(pkg);
       }
       
       public function auctionGood(param1:int, param2:int, param3:int, param4:int, param5:int, param6:int, param7:int) : void
@@ -2584,8 +2597,6 @@ package ddt.manager
 	  }
 	  
 	  //worldboss start
-	  import worldboss.model.WorldBossGamePackageType;
-	  import flash.geom.Point;
 	  public function enterWorldBossRoom() : void
 	  {
 		  var _loc1_:PackageOut = new PackageOut(ePackageType.WORLDBOSS_CMD);

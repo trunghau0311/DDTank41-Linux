@@ -295,17 +295,24 @@ vcgencmd measure_temp           # nhiệt độ Pi (nên dưới 70°C)
 
 Sửa code trong thư mục `DDTank41-Linux` trên máy Windows, rồi **nhấp đúp `upload_pi.cmd`**:
 
-1. **Build server ngay trên PC** cho Pi (`dotnet publish -r linux-arm64`), khoảng 30 giây – 1 phút.
+1. **Build server trên PC** cho Pi. Trong `quan_ly_server.cmd`, mục **2** cho chọn build full hoặc chỉ build service
+   có đầu vào thay đổi; kết quả được cache riêng theo kiến trúc trong `deploy/local/build-cache/`.
+   Lần đầu hoặc khi đổi kiến trúc sẽ build full.
 2. Gom bản build + các file đã sửa (so với code gốc GitHub), nén lại (~60 MB).
 3. Hỏi mật khẩu SSH của Pi (gõ không hiện chữ), rồi upload lên Pi.
 4. Trên Pi chỉ **đóng gói image** (`deploy/docker/Dockerfile.prebuilt`, không biên dịch) và khởi động lại server,
    hiện tiến độ ngay trong cửa sổ, đợi tới `All services are running`.
+
+Nếu sửa ActionScript trong `Source Flash/src`, cần chạy `deploy/patch-client.sh` với biến `FFDEC` trỏ tới
+`ffdec.jar` trước khi upload; script cập nhật `Source Flash/FlashSV1/2.png`. Chỉ upload file `.as` thì client game
+chưa nhận thay đổi giao diện.
 
 Đóng cửa sổ giữa chừng thì bước trên Pi **vẫn chạy tiếp** (xem lại bằng `tail -f ~/rebuild.log`).
 Server chạy nền: thoát ra hay khởi động lại Pi thì server vẫn chạy.
 
 Đổi IP hoặc user của Pi: sửa 2 dòng `PI_HOST`, `PI_USER` trong `upload_pi.cmd`.
 Cần cài sẵn trên Windows: Git for Windows, .NET SDK 8 trở lên, PuTTY.
+Các handler `.ashx.cs` trong `Tank.Request` được `Tank.Web` biên dịch khi publish; không cần build riêng DLL cũ của `Tank.Request`.
 
 Muốn build trên Pi như cũ (không dùng PC):
 
@@ -323,8 +330,8 @@ hoặc `docker compose up -d --build`.
 
 | Trang | Địa chỉ | Dùng cho |
 |---|---|---|
-| Webshop – tab **Người chơi** | `http://game123.ddns.net:16210/` | Đăng nhập bằng tài khoản game; duyệt vật phẩm theo loại (có hình), giới tính (Nam/Nữ/Dùng chung) hoặc tìm theo tên/ID, xem chỉ số và mô tả; chọn tối đa 5 món vào giỏ rồi nhận chung 1 thư (miễn phí); nhập giftcode ở đây hoặc trong ô mã hoạt động Type 10 ở sảnh game |
-| Webshop – tab **GM** | `http://game123.ddns.net:16210/admin.php` | Mật khẩu = `DDTANK_ADMIN_PASSWORD`. Đủ chức năng trang admin 16201: cấu hình server (bật/tắt tùy chọn game), gửi thư + tối đa 5 vật phẩm (số lượng, hạn, cường hóa, hợp thành, khóa) hoặc Xu/Vàng/Lễ kim/Huân chương cho bất kỳ người chơi, thông báo máy chủ; hệ số Xu/Vàng nhận từ trận đấu (x1–x10); tạo / xóa giftcode (bấm vật phẩm để thêm, không mất nội dung đã nhập); tạo / xóa **sự kiện** (tên, thời gian, tối đa 20 vật phẩm với đủ thông số từng món; người chơi bấm *Nhận* ở tab Người chơi, mỗi tài khoản 1 lần); **rớt đồ phó bản** (chọn phó bản, độ khó, vật phẩm, số lượng, tỉ lệ %; rớt ra không khóa, vĩnh viễn, chưa cường hóa). Danh sách vật phẩm lọc được theo **nguồn** (Shop, Rơi đồ, Phó bản, Nhiệm vụ...) |
+| Webshop – tab **Người chơi** | `http://vlcm.ddns.net:16210/` | Đăng nhập bằng tài khoản game; duyệt vật phẩm theo loại (có hình), giới tính (Nam/Nữ/Dùng chung) hoặc tìm theo tên/ID, xem chỉ số và mô tả; chọn tối đa 5 món vào giỏ rồi nhận chung 1 thư (miễn phí) |
+| Webshop – tab **GM** | `http://vlcm.ddns.net:16210/admin.php` | Mật khẩu = `DDTANK_ADMIN_PASSWORD`. Có cấu hình server, gửi thư/vật phẩm/tiền, thông báo máy chủ, hệ số Xu/Vàng/Kinh nghiệm/Lễ kim nhận từ trận đấu (mặc định x1, không còn trần x10; giới hạn theo số nguyên máy chủ), tạo/xóa **sự kiện**, quản lý **vật phẩm nhiệm vụ** (sửa thưởng nhiệm vụ có sẵn hoặc tạo nhiệm vụ mới từ mẫu điều kiện), và cấu hình **rớt đồ phó bản**. Người chơi nhận quà sự kiện ở webshop hoặc trong game tại **Đặc sắc → Sự kiện**; mỗi tài khoản nhận một lần. Danh sách vật phẩm lọc được theo **nguồn** (Shop, Rơi đồ, Phó bản, Nhiệm vụ...) |
 
 - Vật phẩm gửi vào **thư trong game**, vĩnh viễn, không trừ xu. Người đang online nhận thư ngay.
 - Hình vật phẩm lấy từ chính server game (cổng 16200), **không cần NAT thêm cổng CDN**.
@@ -333,5 +340,4 @@ hoặc `docker compose up -d --build`.
   - `WEBSHOP_DAILY_LIMIT=20`: mỗi tài khoản nhận tối đa 20 lần/ngày (mặc định 0 = không giới hạn).
   - `WEBSHOP_MAX_STRENGTHEN=12`: cấp cường hóa cao nhất được chọn (0–15).
   - `DDTANK_WEBSHOP_BIND=127.0.0.1`: tắt webshop với bên ngoài.
-- Giftcode: mỗi dòng `ID SốLượng [CườngHóa]`, không giới hạn số dòng; quà nhiều hơn 5 món được chia thành nhiều thư. Người chơi nhập ở webshop hoặc ô mã hoạt động Type 10 trong game; mỗi tài khoản dùng 1 mã 1 lần.
 - Lịch sử nhận đồ: bảng `Project_Player34.Webshop_Log`.

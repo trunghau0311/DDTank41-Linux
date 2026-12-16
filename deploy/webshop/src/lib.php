@@ -29,6 +29,7 @@ function cfg(): array
             'db_pass' => env('DB_PASSWORD'),
             'admin_url' => rtrim(env('ADMIN_URL', 'http://game:16201'), '/'),
             'admin_pass' => env('ADMIN_PASSWORD'),
+            'request_url' => rtrim(env('REQUEST_URL', 'http://game:16200/Request'), '/'),
             // Item icons: the game's own /resource/ (port 16200, already reachable by the players).
             'resource' => $public . '/resource/',
             'daily_limit' => max(0, (int) env('WEBSHOP_DAILY_LIMIT', '0')),
@@ -36,6 +37,34 @@ function cfg(): array
         ];
     }
     return $c;
+}
+
+/** Rebuilds one client data XML file through Tank.Request's restricted builder endpoint. */
+function rebuild_request_resource(string $resource): array
+{
+    if (!in_array($resource, ['LoadPVEItems', 'QuestList'], true)) {
+        throw new InvalidArgumentException('Unsupported client resource.');
+    }
+
+    $url = cfg()['request_url'] . '/' . $resource . '.ashx';
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_TIMEOUT => 15,
+    ]);
+    $body = curl_exec($ch);
+    $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $error = curl_error($ch);
+    curl_close($ch);
+
+    $marker = 'Build:' . $resource . '.xml,Success!';
+    if ($body === false || $code !== 200 || !str_contains($body, $marker)) {
+        error_log("webshop: rebuilding $resource failed (HTTP $code): " . ($error ?: substr((string) $body, 0, 300)));
+        return [false, "Chưa làm mới được resource $resource.xml; hãy kiểm tra Tank.Request và quyền IP quản trị."];
+    }
+
+    return [true, ''];
 }
 
 function db(): PDO
@@ -57,31 +86,6 @@ function db(): PDO
 /** Webshop tables, in Project_Player34 (the "ddtank" login can create tables there). */
 function ensure_tables(PDO $pdo): void
 {
-    $pdo->exec("CREATE TABLE IF NOT EXISTS Project_Player34.Webshop_Giftcode (
-        Code VARCHAR(32) NOT NULL PRIMARY KEY,
-        Items TEXT NOT NULL,
-        MaxUses INT NOT NULL DEFAULT 0,
-        Used INT NOT NULL DEFAULT 0,
-        ExpiresAt DATETIME NULL,
-        CreatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    $pdo->exec("CREATE TABLE IF NOT EXISTS Project_Player34.Webshop_Giftcode_Use (
-        Code VARCHAR(32) NOT NULL,
-        UserName VARCHAR(200) NOT NULL,
-        UsedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        PRIMARY KEY (Code, UserName)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    // Older databases used VARCHAR(2000) for Items; widen it so a giftcode can hold many lines.
-    try {
-        $st = $pdo->prepare("SELECT DATA_TYPE FROM information_schema.COLUMNS
-            WHERE TABLE_SCHEMA = 'Project_Player34' AND TABLE_NAME = 'Webshop_Giftcode' AND COLUMN_NAME = 'Items'");
-        $st->execute();
-        if ($st->fetchColumn() !== 'text') {
-            $pdo->exec("ALTER TABLE Project_Player34.Webshop_Giftcode MODIFY Items TEXT NOT NULL");
-        }
-    } catch (Throwable $e) {
-        error_log('webshop: could not widen Webshop_Giftcode.Items: ' . $e->getMessage());
-    }
     // GM events: every account may claim Items (SendMailByAdmin param) once between StartAt and EndAt.
     $pdo->exec("CREATE TABLE IF NOT EXISTS Project_Player34.Webshop_Event (
         ID INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -97,7 +101,7 @@ function ensure_tables(PDO $pdo): void
         ClaimedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (EventID, UserName)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    // GM dungeon drops, read by the game server (Game.Logic/DungeonDropMgr.cs) when a dungeon is won.
+    // GM dungeon drop overrides, used by Game.Logic and the LoadPVEItems client resource builder.
     // HardLevel: 0 Dễ, 1 Thường, 2 Khó, 3 Anh hùng, 4 Sử thi, -1 every level. Rate: chance in percent.
     $pdo->exec("CREATE TABLE IF NOT EXISTS Project_Player34.Webshop_Dungeon_Drop (
         ID INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -603,27 +607,6 @@ function param_names(string $param): string
         $str = (int) ($f[3] ?? 0);
         $names[] = ($it ? $it['Name'] : '#' . (int) $f[0]) . ' x' . (int) ($f[1] ?? 1) . ($str > 0 ? " (+$str)" : '')
             . ($days > 0 ? " ($days ngày)" : '');
-    }
-    return implode(', ', $names);
-}
-
-/** "TemplateID:Count:Strengthen;..." <-> list of [TemplateID, Count, Strengthen]. */
-function parse_code_items(string $s): array
-{
-    $out = [];
-    foreach (array_filter(explode(';', $s)) as $part) {
-        $f = array_map('intval', explode(':', $part)) + [0, 1, 0];
-        $out[] = [$f[0], max(1, $f[1]), max(0, $f[2])];
-    }
-    return $out;
-}
-
-function item_names(array $items): string
-{
-    $names = [];
-    foreach ($items as [$tid, $count, $str]) {
-        $it = get_item($tid);
-        $names[] = ($it ? $it['Name'] : "#$tid") . " x$count" . ($str > 0 ? " (+$str)" : '');
     }
     return implode(', ', $names);
 }

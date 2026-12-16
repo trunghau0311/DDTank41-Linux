@@ -10,8 +10,8 @@ using System.Reflection;
 namespace Game.Logic
 {
     /// <summary>
-    /// The GM's dungeon drops (webshop GM page, "Rớt đồ phó bản"): items a won dungeon gives each player, each with
-    /// its own chance in percent. They come unbound, permanent and not strengthened or composed.
+    /// GM-configured dungeon item drops. When configured, these replace the default dungeon item drops;
+    /// each card independently rolls the configured chances and awards at most one matching item.
     /// </summary>
     public static class DungeonDropMgr
     {
@@ -42,7 +42,17 @@ namespace Game.Logic
                     {
                         List<Entry> list = new List<Entry>();
                         using DungeonDropBussiness business = new DungeonDropBussiness();
-                        foreach (DataRow row in business.GetAll().Rows)
+                        DataTable table = business.GetAll();
+                        if (!table.Columns.Contains("PveID")
+                            || !table.Columns.Contains("HardLevel")
+                            || !table.Columns.Contains("TemplateID")
+                            || !table.Columns.Contains("Count")
+                            || !table.Columns.Contains("Rate"))
+                        {
+                            throw new InvalidOperationException("The webshop dungeon drop query did not return the expected columns.");
+                        }
+
+                        foreach (DataRow row in table.Rows)
                         {
                             list.Add(new Entry
                             {
@@ -64,31 +74,61 @@ namespace Game.Logic
             }
         }
 
-        /// <summary>The GM drops one player gets for winning dungeon pveId at hardLevel (each rolled on its own).</summary>
-        public static List<ItemInfo> Roll(int pveId, eHardLevel hardLevel)
+        private static List<Entry> ApplicableEntries(int pveId, eHardLevel hardLevel, out bool configured)
         {
-            List<ItemInfo> items = new List<ItemInfo>();
-            foreach (Entry entry in Entries())
+            List<Entry> pveEntries = Entries().FindAll(entry => entry.PveId == pveId);
+            List<Entry> difficultyEntries = pveEntries.FindAll(entry => entry.HardLevel == (int)hardLevel);
+            if (difficultyEntries.Count > 0)
             {
-                if (entry.PveId != pveId || (entry.HardLevel >= 0 && entry.HardLevel != (int)hardLevel)
-                    || Random.Shared.NextDouble() * 100 >= entry.Rate)
-                {
-                    continue;
-                }
-                ItemTemplateInfo template = ItemMgr.FindItemTemplate(entry.TemplateId);
-                if (template == null)
-                {
-                    continue;
-                }
-                ItemInfo item = ItemInfo.CreateFromTemplate(template, Math.Clamp(entry.Count, 1, Math.Max(1, template.MaxCount)), 101);
-                if (item != null)
-                {
-                    item.IsBinds = false;
-                    item.ValidDate = 0;
-                    items.Add(item);
-                }
+                configured = true;
+                return difficultyEntries;
             }
-            return items;
+
+            List<Entry> allDifficultyEntries = pveEntries.FindAll(entry => entry.HardLevel == -1);
+            configured = allDifficultyEntries.Count > 0;
+            return allDifficultyEntries;
+        }
+
+        public static bool HasConfiguredDrops(int pveId, eHardLevel hardLevel)
+        {
+            ApplicableEntries(pveId, hardLevel, out bool configured);
+            return configured;
+        }
+
+        /// <summary>Returns true when GM drops replace the defaults, even if this card rolls no item.</summary>
+        public static bool TryRollCard(int pveId, eHardLevel hardLevel, out ItemInfo item)
+        {
+            item = null;
+            List<Entry> entries = ApplicableEntries(pveId, hardLevel, out bool configured);
+            if (!configured)
+            {
+                return false;
+            }
+
+            List<Entry> successfulEntries = entries.FindAll(entry => Random.Shared.NextDouble() * 100 < entry.Rate);
+            if (successfulEntries.Count == 0)
+            {
+                return true;
+            }
+
+            Entry selected = successfulEntries[Random.Shared.Next(successfulEntries.Count)];
+            ItemTemplateInfo template = ItemMgr.FindItemTemplate(selected.TemplateId);
+            if (template == null)
+            {
+                log.WarnFormat("Configured dungeon drop item {0} no longer exists", selected.TemplateId);
+                return true;
+            }
+
+            item = ItemInfo.CreateFromTemplate(
+                template,
+                Math.Clamp(selected.Count, 1, Math.Max(1, template.MaxCount)),
+                101);
+            if (item != null)
+            {
+                item.IsBinds = false;
+                item.ValidDate = 0;
+            }
+            return true;
         }
     }
 }

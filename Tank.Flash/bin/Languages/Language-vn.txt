@@ -163,7 +163,7 @@ ConsortiaDescriptionUpdateHandler.Long:Nội dung nhập vào quá dài.
 ConsortiaDutyUpdateHandler.Long:Chức danh thành viên nhập vào quá dài.
 ConsortiaPlacardUpdateHandler.Long:Nội dung nhập vào quá dài.
 ConsortiaUserRemarkHandler.Long:Nội dung nhập vào quá dài.
-ActivePullDownHandler.Fail:GiftCode Không chính xác.
+ActivePullDownHandler.Fail:Mã hoạt động không chính xác.
 
 Game.Server.GameObjects.Equip:Trang bị
 Game.Server.GameObjects.Prop:Đạo cụ

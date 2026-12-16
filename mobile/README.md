@@ -3,7 +3,7 @@
 App mở trang web Gunny trong một WebView. Game chạy bằng Ruffle (giả lập Flash) giống như khi mở bằng Edge. App thêm các phím bấm trên màn hình.
 
 - **Cài đặt** (bấm ⚙ ở góc trên trái, chọn *Cài đặt*):
-  - Link web Gunny. Mặc định là `http://game123.ddns.net:16200/`.
+  - Link web Gunny. Mặc định là `http://vlcm.ddns.net:16200/`.
   - Ẩn/hiện phím bấm, ẩn/hiện phím 1–8, rung khi bấm.
   - Kích thước và độ đậm của phím.
   - Kiểu khung game: giữ đúng tỉ lệ 5:3, hoặc kéo giãn đầy màn hình.

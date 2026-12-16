@@ -51,7 +51,6 @@ package hall
    import ddt.utils.PositionUtils;
    import ddt.view.DailyButtunBar;
    import ddt.view.MainToolBar;
-   import ddt.view.NovicePlatinumCard;
    import ddt.view.bossbox.AwardsView;
    import ddt.view.bossbox.AwardsViewII;
    import ddt.view.bossbox.SmallBoxButton;
@@ -247,7 +246,6 @@ package hall
       override public function enter(param1:BaseStateView, param2:Object = null) : void
       {
          var _loc3_:BaseLoader = null;
-         var _loc4_:NovicePlatinumCard = null;
          KeyboardShortcutsManager.Instance.cancelForbidden();
          super.enter(param1,param2);
          SoundManager.instance.playMusic("062",true,false);
@@ -324,11 +322,6 @@ package hall
          if(SharedManager.Instance.divorceBoolean)
          {
             DivorcePromptFrame.Instance.show();
-         }
-         if(PlayerManager.Instance.Self.baiduEnterCode == "true")
-         {
-            _loc4_ = ComponentFactory.Instance.creatComponentByStylename("core.NovicePlatinumCard");
-            _loc4_.setup();
          }
          TaskManager.MainFrame.addEventListener(TaskMainFrame.TASK_FRAME_HIDE,this.__taskFrameHide);
          this.loadWeakGuild();

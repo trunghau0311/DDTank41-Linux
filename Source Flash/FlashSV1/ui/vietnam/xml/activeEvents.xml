@@ -27,6 +27,8 @@
 		<component classname="com.pickgliss.ui.image.MutipleImage" stylename="activeEvents.activeFrameBackgound" resourceLink="core.bg006,core.bg002" imageRectString=",8|8|39|7|4" />
 		<component classname="activeEvents.view.ActiveMainFrame" stylename="activeEvents.activeMainFrame" width="310" height="442" x="200" y="90" backStyle="activeEvents.activeFrameBackgound" closestyle="core.closebt" closeInnerRectString="44,6,3,30,14" titleStyle="FrameTitleTextStyle" titleOuterRectPosString="6,6,5" containerX="20" containerY="40"   moveInnerRectString="0,30,0,30,1" moveEnable="true" escEnable='true' />
 		<component classname="activeEvents.view.ActiveSubFrame" stylename="activeEvents.activeSubFrame" width="373" height="442" backStyle="activeEvents.activeFrameBackgound" titleStyle="FrameTitleTextStyle" titleOuterRectPosString="6,6,5" containerX="20" containerY="40"   moveInnerRectString="0,30,0,30,1" moveEnable="true"  />
+		<component classname="ddt.view.NovicePlatinumCard" stylename="activeEvents.specialEventFrame" width="540" height="520" x="210" y="80" backStyle="activeEvents.activeFrameBackgound" closestyle="core.closebt" titleStyle="FrameTitleTextStyle" titleOuterRectPosString="6,6,5" containerX="25" containerY="40" moveInnerRectString="0,30,0,30,1" moveEnable="true" escEnable="true" />
+		<component classname="com.pickgliss.ui.controls.ScrollPanel" stylename="activeEvents.specialEventScroll" parentStyle="core.ScrollPanel" width="490" height="300" x="0" y="0" hScrollProxy="2" vUnitIncrement="5" />
 		<component classname="com.pickgliss.ui.image.Scale9CornerImage" stylename="activeEvents.woodBackground1" width="295" height="410" parentStyle='core.scale9CornerImage1'/>
 		
 		

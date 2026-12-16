@@ -302,10 +302,23 @@ namespace Bussiness
         [ConfigPropertyAttribute("MatchExperienceRate", "MatchExperienceRate", 1)]
         public static int MatchExperienceRate;
 
+        /// <summary>Multiplier of battle Lễ kim rewards.</summary>
+        [ConfigPropertyAttribute("MatchGiftTokenRate", "MatchGiftTokenRate", 1)]
+        public static int MatchGiftTokenRate;
+
         /// <summary>value times rate; a rate under 1 (missing or wrong setting) counts as 1.</summary>
         public static int MatchRate(int value, int rate)
         {
-            return value * Math.Max(1, rate);
+            long result = (long)value * Math.Max(1, rate);
+            if (result > int.MaxValue)
+            {
+                return int.MaxValue;
+            }
+            if (result < int.MinValue)
+            {
+                return int.MinValue;
+            }
+            return (int)result;
         }
 
         private static void Load(Type type)

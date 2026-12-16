@@ -613,6 +613,8 @@ package ddt.events
       public static const WEEKLY_CLICK_CNT:String = "weeklyClickCnt";
       
       public static const ACTIVE_PULLDOWN:String = "ACTIVE_PULLDOWN";
+
+      public static const SPECIAL_EVENT:String = "SPECIAL_EVENT";
       
       public static const APPRENTICE_SYSTEM_ANSWER:String = "ApprenticeSystemAnswer";
       

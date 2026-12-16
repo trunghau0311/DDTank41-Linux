@@ -62,8 +62,12 @@ namespace Game.Server.Quests
 			int gold = 0;
 			int money = 0;
 			int giftToken = 0;
-			if (game is PVEGame)
+			if (game is PVEGame pveGame)
 			{
+				if (pveGame.HasCustomDungeonDropOverride)
+				{
+					return;
+				}
 				DropInventory.PvEQuestsDrop(npcId, ref info);
 			}
 			if (game is PVPGame)

@@ -73,7 +73,7 @@ namespace Game.Logic.Phy.Object
 
 		public void GetDropItemInfo()
 		{
-			if (!(m_game.CurrentLiving is Player))
+			if (m_game.HasCustomDungeonDropOverride || !(m_game.CurrentLiving is Player))
 			{
 				return;
 			}
@@ -104,7 +104,7 @@ namespace Game.Logic.Phy.Object
 			}
 			p.PlayerDetail.AddGold(GameProperties.MatchRate(gold, GameProperties.MatchGoldRate));
 			p.PlayerDetail.AddMoney(GameProperties.MatchRate(money, GameProperties.MatchMoneyRate));
-			p.PlayerDetail.AddGiftToken(gifttoken);
+			p.PlayerDetail.AddGiftToken(GameProperties.MatchRate(gifttoken, GameProperties.MatchGiftTokenRate));
 		}
 
 		public override void Die()

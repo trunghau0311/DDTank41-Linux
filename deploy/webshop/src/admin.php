@@ -1,6 +1,6 @@
 <?php
 // GM tab of the webshop, login with the admin password (DDTANK_ADMIN_PASSWORD): the tools of the admin site
-// (port 16201: game options, mail with items or money to any player, server notices) through api.php, and giftcodes.
+// (port 16201: game options, mail with items or money to any player, server notices) through api.php.
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
 start_session();
@@ -8,7 +8,6 @@ start_session();
 $msg = '';
 $ok = false;
 $isAdmin = !empty($_SESSION['admin']);
-$created = false;
 
 try {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -29,26 +28,19 @@ try {
             unset($_SESSION['admin']);
             header('Location: admin.php');
             exit;
-        } elseif ($isAdmin && $action === 'create') {
-            [$ok, $msg] = create_giftcode();
-            if ($ok) {
-                $created = true;
-                $_POST = [];  // created: empty form; on an error the form keeps what was typed
-            }
         } elseif ($isAdmin && $action === 'drop_delete') {
             db()->prepare("DELETE FROM Project_Player34.Webshop_Dungeon_Drop WHERE ID = ?")->execute([(int) ($_POST['id'] ?? 0)]);
-            [$ok, $msg] = [true, 'Đã xóa vật phẩm rớt.'];
+            [$resourceOk, $resourceWarning] = rebuild_request_resource('LoadPVEItems');
+            $msg = 'Đã xóa vật phẩm rớt.';
+            if (!$resourceOk) {
+                $msg .= ' ' . $resourceWarning;
+            }
+            $ok = true;
         } elseif ($isAdmin && $action === 'event_delete') {
             $id = (int) ($_POST['id'] ?? 0);
             db()->prepare("DELETE FROM Project_Player34.Webshop_Event_Claim WHERE EventID = ?")->execute([$id]);
             db()->prepare("DELETE FROM Project_Player34.Webshop_Event WHERE ID = ?")->execute([$id]);
             [$ok, $msg] = [true, "Đã xóa sự kiện #$id."];
-        } elseif ($isAdmin && $action === 'delete') {
-            $code = (string) ($_POST['code'] ?? '');
-            db()->prepare("DELETE FROM Project_Player34.Webshop_Giftcode_Use WHERE Code = ?")->execute([$code]);
-            db()->prepare("DELETE FROM Project_Player34.Webshop_Giftcode WHERE Code = ?")->execute([$code]);
-            [$ok, $msg] = [true, "Đã xóa giftcode $code."];
-            $_POST = [];
         }
     }
 } catch (Throwable $e) {
@@ -56,51 +48,8 @@ try {
     [$ok, $msg] = [false, 'Lỗi: ' . $e->getMessage()];
 }
 
-/** Items typed one per line: "TemplateID SốLượng [CườngHóa]". */
-function create_giftcode(): array
-{
-    $code = strtoupper(trim((string) ($_POST['code'] ?? '')));
-    if ($code === '') {
-        $code = strtoupper(substr(bin2hex(random_bytes(8)), 0, 10));
-    }
-    if (!preg_match('/^[A-Z0-9_-]{3,32}$/', $code)) {
-        return [false, 'Giftcode chỉ gồm chữ, số, - và _ (3-32 ký tự).'];
-    }
-    $items = [];
-    foreach (preg_split('/\R/', (string) ($_POST['items'] ?? '')) as $line) {
-        $f = preg_split('/[\s,:x]+/i', trim($line), -1, PREG_SPLIT_NO_EMPTY);
-        if (!$f) {
-            continue;
-        }
-        $item = get_sendable_item((int) $f[0]);
-        if ($item === null) {
-            return [false, 'Vật phẩm ID ' . (int) $f[0] . ' không có trong game (không shop, phó bản, nhiệm vụ... nào có), không dùng được.'];
-        }
-        $count = clamp_count($item, (int) ($f[1] ?? 1));
-        $str = max(0, min(15, (int) ($f[2] ?? 0)));
-        $items[] = (int) $item['TemplateID'] . ':' . $count . ':' . $str;
-    }
-    if (!$items) {
-        return [false, 'Hãy nhập ít nhất 1 vật phẩm.'];
-    }
-    // No item-count cap here: WorldEventMgr.SendItemsToMail splits a long list into
-    // several in-game mails of 5 attachments each.
-    $days = (int) ($_POST['days'] ?? 0);
-    $expires = $days > 0 ? date('Y-m-d H:i:s', time() + $days * 86400) : null;
-    $st = db()->prepare("INSERT INTO Project_Player34.Webshop_Giftcode (Code, Items, MaxUses, ExpiresAt) VALUES (?, ?, ?, ?)");
-    try {
-        $st->execute([$code, implode(';', $items), max(0, (int) ($_POST['maxuses'] ?? 0)), $expires]);
-    } catch (PDOException $e) {
-        if ($e->errorInfo[1] === 1062) {
-            return [false, "Giftcode $code đã có."];
-        }
-        throw $e;
-    }
-    return [true, "Đã tạo giftcode $code: " . item_names(parse_code_items(implode(';', $items)))];
-}
-
 $tab = (string) ($_GET['tab'] ?? 'config');
-$tabs = ['config' => 'Cấu hình server', 'mail' => 'Gửi thư / vật phẩm', 'notice' => 'Thông báo', 'giftcode' => 'Giftcode', 'event' => 'Sự kiện', 'drop' => 'Rớt đồ phó bản'];
+$tabs = ['config' => 'Cấu hình server', 'mail' => 'Gửi thư / vật phẩm', 'notice' => 'Thông báo', 'quest' => 'Nhiệm vụ', 'event' => 'Sự kiện', 'drop' => 'Rớt đồ phó bản'];
 if (!isset($tabs[$tab])) {
     $tab = 'config';
 }
@@ -124,10 +73,8 @@ if (!$isAdmin) {
 }
 
 $cats = [];
-$codes = [];
 try {
     $cats = categories();
-    $codes = db()->query("SELECT * FROM Project_Player34.Webshop_Giftcode ORDER BY CreatedAt DESC")->fetchAll();
 } catch (Throwable $e) {
     error_log('webshop admin: ' . $e);
     [$ok, $msg] = [false, 'Lỗi: ' . $e->getMessage()];
@@ -168,13 +115,14 @@ $options = [
     <p class="msg" id="cfgMsg" hidden></p>
 </div>
 <div class="box">
-    <h2>Hệ số Xu / Vàng / Kinh nghiệm nhận từ trận đấu</h2>
-    <p class="hint">Nhân số Xu / Vàng / Kinh nghiệm nhận được khi kết thúc trận (x1 = như gốc, tối đa x10).
+    <h2>Hệ số Xu / Vàng / Kinh nghiệm / Lễ kim từ trận đấu</h2>
+    <p class="hint">Nhân phần thưởng Xu, Vàng, Kinh nghiệm và Lễ kim trong trận (x1 = như gốc, không còn trần x10; tối đa theo số nguyên máy chủ).
         Có hiệu lực ngay; trận đang đánh dở áp dụng từ trận sau.</p>
     <div class="row">
-        <label>Xu x <input type="number" id="MatchMoneyRate" class="gameRate" min="1" max="10" value="1" disabled></label>
-        <label>Vàng x <input type="number" id="MatchGoldRate" class="gameRate" min="1" max="10" value="1" disabled></label>
-        <label>Kinh nghiệm x <input type="number" id="MatchExperienceRate" class="gameRate" min="1" max="10" value="1" disabled></label>
+        <label>Xu x <input type="number" id="MatchMoneyRate" class="gameRate" min="1" max="2147483647" value="1" disabled></label>
+        <label>Vàng x <input type="number" id="MatchGoldRate" class="gameRate" min="1" max="2147483647" value="1" disabled></label>
+        <label>Kinh nghiệm x <input type="number" id="MatchExperienceRate" class="gameRate" min="1" max="2147483647" value="1" disabled></label>
+        <label>Lễ kim x <input type="number" id="MatchGiftTokenRate" class="gameRate" min="1" max="2147483647" value="1" disabled></label>
         <button type="button" id="rateSave" disabled>Lưu hệ số</button>
     </div>
     <p class="msg" id="rateMsg" hidden></p>
@@ -219,7 +167,7 @@ api("rates", {}, true).then(function (r) {
 rateSave.onclick = function () {
     rateSave.disabled = true;
     var jobs = Array.prototype.map.call(rateBoxes, function (b) {
-        return api("rate_set", { name: b.id, value: Math.max(1, Math.min(10, Math.round(+b.value || 1))) }, true);
+        return api("rate_set", { name: b.id, value: Math.max(1, Math.min(2147483647, Math.round(+b.value || 1))) }, true);
     });
     Promise.all(jobs).then(function (rs) {
         rateSave.disabled = false;
@@ -368,10 +316,11 @@ load();
     }
 ?>
 <div class="box">
-    <h2>Thêm vật phẩm rớt ở phó bản</h2>
-    <p class="hint">Khi đánh <b>thắng</b> phó bản, mỗi người chơi được thử riêng từng vật phẩm theo tỉ lệ %; trúng thì nhận vào
-        túi phần thưởng của phó bản. Vật phẩm rớt ra <b>không khóa, vĩnh viễn, chưa cường hóa / hợp thành</b>. Danh sách chỉ có
-        bản gốc của vũ khí (không có bản đã cường hóa). Máy chủ game áp dụng thay đổi trong vòng 1 phút.</p>
+    <h2>Thay vật phẩm rớt ở phó bản</h2>
+    <p class="hint">Khi lưu, danh sách đã chọn sẽ <b>thay thế</b> drop bài gốc của phó bản/độ khó đó; nếu chọn “Mọi độ khó” thì thay toàn bộ cấu hình cũ của phó bản.
+        Các drop item gốc từ quái, hòm và lửa trong trận cũng bị tắt khi có cấu hình GM.         EXP và phần thưởng nhiệm vụ khi hoàn thành không đổi; item nhiệm vụ rớt từ quái cũng bị tắt theo cấu hình này.
+        Mỗi lần lật bài, từng vật phẩm được thử theo tỉ lệ; nếu nhiều món trúng cùng lúc thì chọn một món trong số đó cho lá bài.
+        Vật phẩm không khóa, vĩnh viễn, chưa cường hóa / hợp thành. Máy chủ áp dụng trong tối đa 1 phút; danh sách icon được làm mới sau khi lưu.</p>
     <div class="row">
         <label>Phó bản <select id="dPve"><option value="0">– chọn –</option>
             <?php foreach ($pves as $p): ?><option value="<?= (int) $p['ID'] ?>"><?= h($p['Name']) ?> (#<?= (int) $p['ID'] ?>)</option><?php endforeach; ?>
@@ -382,7 +331,7 @@ load();
         <thead><tr><th></th><th>Vật phẩm</th><th>Số lượng</th><th>Tỉ lệ rớt (%)</th><th></th></tr></thead>
         <tbody id="dItems"></tbody>
     </table>
-    <button type="button" id="dSave">Lưu</button>
+    <button type="button" id="dSave">Lưu thay thế</button>
     <p class="msg" id="dMsg" hidden></p>
 </div>
 <div class="box"><h2>Chọn vật phẩm</h2><div id="picker"></div></div>
@@ -428,8 +377,8 @@ document.getElementById("dSave").onclick = function () {
     btn.disabled = true;
     api("drop_add", { pve: +document.getElementById("dPve").value, hard: +document.getElementById("dHard").value, items: items }, true).then(function (r) {
         btn.disabled = false;
-        say(dMsg, r.ok || r.error, !!r.ok);
-        if (r.ok) setTimeout(function () { location.href = "?tab=drop"; }, 800);
+        say(dMsg, [r.ok, r.warning].filter(Boolean).join(" ") || r.error, !!r.ok && !r.warning);
+        if (r.ok && !r.warning) setTimeout(function () { location.href = "?tab=drop"; }, 800);
     });
 };
 itemBrowser(document.getElementById("picker"), { cats: ' . $catsJson . ', onPick: addDrop });
@@ -447,8 +396,8 @@ itemBrowser(document.getElementById("picker"), { cats: ' . $catsJson . ', onPick
 ?>
 <div class="box">
     <h2>Tạo sự kiện</h2>
-    <p class="hint">Trong thời gian sự kiện, người chơi vào webshop (tab Người chơi) bấm <b>Nhận</b> để nhận quà vào thư trong game.
-        Mỗi tài khoản nhận 1 lần. Quà nhiều hơn 5 món được chia thành nhiều thư.</p>
+    <p class="hint">Trong thời gian sự kiện, người chơi vào webshop (tab Người chơi) hoặc game (sảnh → Đặc sắc → Sự kiện) bấm <b>Nhận</b> để nhận quà vào thư.
+        Mỗi tài khoản nhận 1 lần ở cả hai nơi. Quà nhiều hơn 5 món được chia thành nhiều thư.</p>
     <label>Tên sự kiện <input id="eName" class="wide" maxlength="100" placeholder="Quà mừng khai trương"></label>
     <div class="row">
         <label>Bắt đầu <input type="datetime-local" id="eStart"></label>
@@ -503,65 +452,227 @@ itemBrowser(document.getElementById("picker"), { cats: ' . $catsJson . ', onPick
 '); exit; endif; ?>
 
 <div class="box">
-    <h2>Tạo giftcode</h2>
-    <form method="post" action="?tab=giftcode" id="gcForm">
-        <?= csrf_field() ?>
-        <input type="hidden" name="action" value="create">
-        <label>Mã (để trống = tạo ngẫu nhiên) <input name="code" maxlength="32" value="<?= h($_POST['code'] ?? '') ?>"></label>
-        <label>Vật phẩm, mỗi dòng: <code>ID SốLượng [CườngHóa]</code> (không giới hạn dòng; quá 5 món game sẽ gửi thành nhiều thư) – bấm vật phẩm ở danh sách bên dưới để thêm
-            <textarea name="items" id="gcItems" rows="8" placeholder="11025 10&#10;7015 1 12"><?= h($_POST['items'] ?? '') ?></textarea></label>
-        <div class="row">
-            <label>Số lượt dùng tối đa (0 = không giới hạn) <input type="number" name="maxuses" value="<?= (int) ($_POST['maxuses'] ?? 0) ?>" min="0"></label>
-            <label>Hết hạn sau số ngày (0 = không hết hạn) <input type="number" name="days" value="<?= (int) ($_POST['days'] ?? 0) ?>" min="0"></label>
-        </div>
-        <button>Tạo</button>
-    </form>
-    <p class="hint">Mỗi tài khoản chỉ dùng 1 giftcode 1 lần.</p>
-    <p class="msg" id="gcMsg" hidden></p>
+    <h2>Chỉnh vật phẩm thưởng nhiệm vụ</h2>
+    <p class="hint">Chọn nhiệm vụ rồi sửa toàn bộ danh sách vật phẩm nhận khi hoàn thành. Có thể lưu danh sách rỗng nếu muốn bỏ hết vật phẩm.
+        Sau khi lưu, máy chủ sẽ nạp lại dữ liệu nhiệm vụ; thay đổi áp dụng cho nhiệm vụ được nhận sau đó.</p>
+    <label>Nhiệm vụ hiện có
+        <select id="qExisting"><option value="">Đang tải...</option></select>
+    </label>
+    <div id="qExistingInfo" class="hint"></div>
+    <table class="mailItems">
+        <thead><tr><th>Vật phẩm</th><th>SL</th><th>Hạn ngày</th><th>Cường hóa</th><th>Công</th><th>Thủ</th><th>Nhanh</th><th>May mắn</th><th>Chọn lựa</th><th>Tính SL</th><th>Khóa</th><th></th></tr></thead>
+        <tbody id="qExistingItems"></tbody>
+    </table>
+    <button type="button" id="qSaveRewards">Lưu vật phẩm thưởng</button>
+    <button type="button" class="link" id="qUseExisting">Chọn vật phẩm cho nhiệm vụ đang sửa</button>
+    <p class="msg" id="qExistingMsg" hidden></p>
 </div>
-
-<div class="box"><h2>Chọn vật phẩm</h2><div id="picker"></div></div>
 
 <div class="box">
-    <h2>Danh sách giftcode</h2>
-    <table>
-        <tr><th>Mã</th><th>Vật phẩm</th><th>Đã dùng</th><th>Hết hạn</th><th></th></tr>
-        <?php foreach ($codes as $gc): ?>
-            <tr>
-                <td><b><?= h($gc['Code']) ?></b></td>
-                <td><?= h(item_names(parse_code_items($gc['Items']))) ?></td>
-                <td><?= (int) $gc['Used'] ?> / <?= (int) $gc['MaxUses'] > 0 ? (int) $gc['MaxUses'] : '∞' ?></td>
-                <td><?= $gc['ExpiresAt'] ? h($gc['ExpiresAt']) : 'Không' ?></td>
-                <td><form method="post" action="?tab=giftcode" onsubmit="return confirm('Xóa giftcode <?= h($gc['Code']) ?>?')"><?= csrf_field() ?>
-                    <input type="hidden" name="action" value="delete"><input type="hidden" name="code" value="<?= h($gc['Code']) ?>">
-                    <button class="link">Xóa</button></form></td>
-            </tr>
-        <?php endforeach; ?>
+    <h2>Tạo nhiệm vụ mới từ mẫu</h2>
+    <p class="hint">Nhiệm vụ mới sao chép điều kiện hoàn thành từ mẫu được chọn (tối đa 4 điều kiện), không nối vào chuỗi nhiệm vụ cũ.
+        Anh có thể đổi tên, mô tả, cấp độ, thiết lập lặp và vật phẩm thưởng. Điều kiện mẫu được giữ nguyên để tránh cấu hình loại điều kiện không được game hỗ trợ.</p>
+    <label>Mẫu điều kiện
+        <select id="qTemplate"><option value="">Đang tải...</option></select>
+    </label>
+    <div id="qTemplateInfo" class="hint"></div>
+    <label>Tên nhiệm vụ <input id="qTitle" class="wide" maxlength="250"></label>
+    <label>Mô tả <textarea id="qDetail" rows="3" maxlength="1500"></textarea></label>
+    <label>Mục tiêu hiển thị (tùy chọn, tối đa 50 ký tự) <input id="qObjective" maxlength="50"></label>
+    <div class="row">
+        <label>Cấp tối thiểu <input id="qMinLevel" type="number" min="1" max="200" value="1"></label>
+        <label>Cấp tối đa <input id="qMaxLevel" type="number" min="1" max="200" value="60"></label>
+        <label><input id="qCanRepeat" type="checkbox"> Cho phép lặp</label>
+        <label>Chu kỳ (ngày) <input id="qRepeatInterval" type="number" min="1" max="3650" value="1"></label>
+        <label>Số lần tối đa <input id="qRepeatMax" type="number" min="1" max="9999" value="1"></label>
+    </div>
+    <h3>Vật phẩm thưởng (tối đa 20)</h3>
+    <table class="mailItems">
+        <thead><tr><th>Vật phẩm</th><th>SL</th><th>Hạn ngày</th><th>Cường hóa</th><th>Công</th><th>Thủ</th><th>Nhanh</th><th>May mắn</th><th>Chọn lựa</th><th>Tính SL</th><th>Khóa</th><th></th></tr></thead>
+        <tbody id="qNewItems"></tbody>
     </table>
+    <button type="button" id="qCreate">Tạo nhiệm vụ</button>
+    <button type="button" class="link" id="qUseNew">Chọn vật phẩm cho nhiệm vụ mới</button>
+    <p class="msg" id="qNewMsg" hidden></p>
 </div>
-<?php
-page_foot('
-var gcItems = document.getElementById("gcItems"), gcMsg = document.getElementById("gcMsg");
-// Draft of the form kept in the browser: a reload, another tab or a failed create does not lose what was typed.
-var gcForm = document.getElementById("gcForm"), gcKey = "webshop-giftcode-draft";
-var gcFields = ["code", "items", "maxuses", "days"];
-function gcSave() {
-    var d = {}; gcFields.forEach(function (n) { d[n] = gcForm.elements[n].value; });
-    localStorage.setItem(gcKey, JSON.stringify(d));
+<div class="box"><h2>Chọn vật phẩm</h2><p class="hint" id="qPickerHint">Chọn khu vực nhận vật phẩm ở phía trên rồi bấm vào vật phẩm.</p><div id="picker"></div></div>
+<?php page_foot('
+var qExisting = document.getElementById("qExisting"), qTemplate = document.getElementById("qTemplate");
+var qExistingItems = document.getElementById("qExistingItems"), qNewItems = document.getElementById("qNewItems");
+var qExistingInfo = document.getElementById("qExistingInfo"), qTemplateInfo = document.getElementById("qTemplateInfo");
+var qExistingMsg = document.getElementById("qExistingMsg"), qNewMsg = document.getElementById("qNewMsg");
+var activeQuestTable = qExistingItems, selectedQuestId = 0, templateInfo = null;
+function questNumber(value, min, max, step) {
+    var input = document.createElement("input");
+    input.type = "number"; input.value = value; input.min = min; input.max = max;
+    if (step) input.step = step;
+    input.className = "n";
+    return input;
 }
-if (' . ($created ? 'true' : 'false') . ') localStorage.removeItem(gcKey);
-else if (gcItems.value.trim() === "") {
-    try {
-        var d = JSON.parse(localStorage.getItem(gcKey) || "{}");
-        gcFields.forEach(function (n) { if (d[n] !== undefined && d[n] !== "") gcForm.elements[n].value = d[n]; });
-    } catch (e) { }
+function questCheck(value) {
+    var input = document.createElement("input");
+    input.type = "checkbox"; input.checked = !!(+value);
+    return input;
 }
-gcForm.addEventListener("input", gcSave);
-itemBrowser(document.getElementById("picker"), { cats: ' . $catsJson . ', onPick: function (it) {
-    var lines = gcItems.value.split(/\r?\n/).filter(function (l) { return l.trim() !== ""; });
-    lines.push(it.id + " 1");
-    gcItems.value = lines.join("\n");
-    gcSave();
-    say(gcMsg, "Đã thêm " + it.name + " (ID " + it.id + ", tối đa " + it.max + "/xấp): sửa số lượng trong ô Vật phẩm.", true);
+function questCell(row, child) {
+    var cell = document.createElement("td");
+    if (typeof child === "string") cell.textContent = child;
+    else cell.appendChild(child);
+    row.appendChild(cell);
+}
+function questAddItem(table, item) {
+    if (table.querySelector("tr.empty")) table.innerHTML = "";
+    var id = +(item.id || item.RewardItemID || 0);
+    var name = item.name || item.itemName || ("Vật phẩm #" + id);
+    var row = document.createElement("tr"); row.className = "it";
+    var title = document.createElement("b"); title.textContent = name;
+    var itemCell = document.createElement("td");
+    itemCell.appendChild(title);
+    var idText = document.createElement("div"); idText.className = "tid"; idText.textContent = "ID " + id;
+    itemCell.appendChild(idText); row.appendChild(itemCell);
+    var count = questNumber(item.count || item.itemCount || 1, 1, item.max || item.maxCount || 999999);
+    var days = questNumber(item.days || 0, 0, 3650);
+    var strength = questNumber(item.str || 0, 0, 15);
+    var attack = questNumber(item.atk || 0, 0, 50);
+    var defense = questNumber(item.def || 0, 0, 50);
+    var agility = questNumber(item.agi || 0, 0, 50);
+    var luck = questNumber(item.luck || 0, 0, 50);
+    var isSelect = questCheck(item.isSelect || 0);
+    var isCount = questCheck(item.isCount == null ? 1 : item.isCount);
+    var isBind = questCheck(item.isBind == null ? 1 : item.isBind);
+    [count, days, strength, attack, defense, agility, luck, isSelect, isCount, isBind].forEach(function (control) {
+        questCell(row, control);
+    });
+    questCell(row, el("button", { type: "button", class: "link", text: "Xóa", onclick: function () {
+        row.remove();
+    }}));
+    row.read = function () {
+        return { id: id, count: +count.value, days: +days.value, str: +strength.value, atk: +attack.value,
+            def: +defense.value, agi: +agility.value, luck: +luck.value, select: isSelect.checked,
+            counted: isCount.checked, bind: isBind.checked };
+    };
+    table.appendChild(row);
+}
+function questReadItems(table) {
+    return Array.prototype.map.call(table.querySelectorAll("tr.it"), function (row) { return row.read(); });
+}
+function questShowConditions(target, data) {
+    target.innerHTML = "";
+    var summary = "Nhiệm vụ #" + data.quest.ID + " · " + data.quest.Title + " · nhóm " + data.quest.CategoryID
+        + " · cấp " + data.quest.NeedMinLevel + "–" + data.quest.NeedMaxLevel;
+    target.appendChild(el("div", { class: "hint", text: summary }));
+    data.conditions.forEach(function (condition) {
+        target.appendChild(el("div", { class: "hint", text: "Điều kiện " + condition.CondictionID + " (loại "
+            + condition.CondictionType + "): " + condition.CondictionTitle + " · tham số "
+            + condition.Para1 + ", " + condition.Para2 + (condition.isOpitional ? " · tùy chọn" : "") }));
+    });
+}
+function loadQuest(id) {
+    selectedQuestId = +id || 0;
+    qExistingInfo.textContent = "Đang tải nhiệm vụ...";
+    qExistingItems.innerHTML = "";
+    if (!selectedQuestId) return;
+    api("quest_get", { id: selectedQuestId }, true).then(function (r) {
+        if (r.error) { say(qExistingMsg, r.error, false); return; }
+        questShowConditions(qExistingInfo, r);
+        r.rewards.forEach(function (reward) { questAddItem(qExistingItems, reward); });
+        if (!r.rewards.length) qExistingItems.innerHTML = "<tr class=\"empty\"><td colspan=\"12\" class=\"hint\">Nhiệm vụ hiện chưa có vật phẩm thưởng.</td></tr>";
+    });
+}
+function loadTemplate(id) {
+    var templateId = +id || 0;
+    templateInfo = null;
+    qTemplateInfo.textContent = "Đang tải điều kiện mẫu...";
+    if (!templateId) return;
+    api("quest_get", { id: templateId }, true).then(function (r) {
+        if (r.error) { say(qNewMsg, r.error, false); return; }
+        templateInfo = r;
+        questShowConditions(qTemplateInfo, r);
+        document.getElementById("qMinLevel").value = r.quest.NeedMinLevel;
+        document.getElementById("qMaxLevel").value = r.quest.NeedMaxLevel;
+    });
+}
+document.getElementById("qUseExisting").onclick = function () {
+    activeQuestTable = qExistingItems;
+    document.getElementById("qPickerHint").textContent = "Vật phẩm được thêm vào nhiệm vụ đang sửa.";
+};
+document.getElementById("qUseNew").onclick = function () {
+    activeQuestTable = qNewItems;
+    document.getElementById("qPickerHint").textContent = "Vật phẩm được thêm vào nhiệm vụ mới.";
+};
+qExisting.onchange = function () { loadQuest(this.value); };
+qTemplate.onchange = function () { loadTemplate(this.value); };
+document.getElementById("qSaveRewards").onclick = function () {
+    var button = this, items = questReadItems(qExistingItems);
+    if (!selectedQuestId) { say(qExistingMsg, "Chọn nhiệm vụ cần chỉnh sửa.", false); return; }
+    button.disabled = true;
+    api("quest_save_rewards", { id: selectedQuestId, items: items }, true).then(function (r) {
+        button.disabled = false;
+        say(qExistingMsg, [r.ok, r.warning, r.error].filter(Boolean).join(" "), !!r.ok && !r.warning);
+        if (r.ok) loadQuest(selectedQuestId);
+    });
+};
+document.getElementById("qCreate").onclick = function () {
+    var button = this, title = document.getElementById("qTitle").value.trim();
+    var items = questReadItems(qNewItems);
+    if (!templateInfo || !title || !items.length) {
+        say(qNewMsg, "Chọn mẫu điều kiện, nhập tên và thêm ít nhất một vật phẩm thưởng.", false);
+        return;
+    }
+    button.disabled = true;
+    api("quest_create", {
+        templateId: +qTemplate.value, title: title, detail: document.getElementById("qDetail").value,
+        objective: document.getElementById("qObjective").value, minLevel: +document.getElementById("qMinLevel").value,
+        maxLevel: +document.getElementById("qMaxLevel").value, canRepeat: document.getElementById("qCanRepeat").checked,
+        repeatInterval: +document.getElementById("qRepeatInterval").value, repeatMax: +document.getElementById("qRepeatMax").value,
+        items: items
+    }, true).then(function (r) {
+        button.disabled = false;
+        say(qNewMsg, [r.ok, r.warning, r.error].filter(Boolean).join(" "), !!r.ok && !r.warning);
+        if (r.ok) {
+            qNewItems.innerHTML = "";
+            document.getElementById("qTitle").value = "";
+            document.getElementById("qDetail").value = "";
+            document.getElementById("qObjective").value = "";
+            loadQuestList(r.questId);
+        }
+    });
+};
+function loadQuestList(selectNewId) {
+    var previousTemplateId = qTemplate.value;
+    api("quest_list", {}, true).then(function (r) {
+        if (r.error) { say(qExistingMsg, r.error, false); return; }
+        qExisting.innerHTML = ""; qTemplate.innerHTML = "";
+        r.quests.forEach(function (quest) {
+            var option = document.createElement("option");
+            option.value = quest.ID;
+            option.textContent = "#" + quest.ID + " " + quest.Title + " (cấp " + quest.NeedMinLevel + "–" + quest.NeedMaxLevel + ")";
+            qExisting.appendChild(option);
+        });
+        r.templates.forEach(function (quest) {
+            var option = document.createElement("option");
+            option.value = quest.ID;
+            option.textContent = "#" + quest.ID + " " + quest.Title + " (loại " + quest.CategoryID + ", " + quest.ConditionCount + " điều kiện)";
+            qTemplate.appendChild(option);
+        });
+        if (!r.quests.length) qExistingInfo.textContent = "Chưa có nhiệm vụ.";
+        else {
+            qExisting.value = selectNewId || r.quests[0].ID;
+            loadQuest(qExisting.value);
+        }
+        if (!r.templates.length) qTemplateInfo.textContent = "Không tìm thấy mẫu nhiệm vụ phù hợp.";
+        else {
+            if (previousTemplateId && r.templates.some(function (q) { return +q.ID === +previousTemplateId; })) qTemplate.value = previousTemplateId;
+            loadTemplate(qTemplate.value);
+        }
+    });
+}
+itemBrowser(document.getElementById("picker"), { cats: ' . $catsJson . ', onPick: function (item) {
+    if (activeQuestTable.querySelectorAll("tr.it").length >= 20) {
+        say(activeQuestTable === qExistingItems ? qExistingMsg : qNewMsg, "Đã đạt giới hạn vật phẩm.", false);
+        return;
+    }
+    questAddItem(activeQuestTable, item);
 } });
+loadQuestList();
 ');

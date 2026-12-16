@@ -205,6 +205,8 @@ namespace Game.Logic
 
 		public int RoomId => m_roomId;
 
+		public virtual bool HasCustomDungeonDropOverride => false;
+
 		public int TurnIndex
 		{
 			get
@@ -694,7 +696,7 @@ namespace Game.Logic
 			int num1 = m_players.Count + 2;
 			int num2 = 0;
 			List<ItemInfo> info = null;
-			if (CurrentTurnTotalDamage > 0)
+			if (CurrentTurnTotalDamage > 0 && !HasCustomDungeonDropOverride)
 			{
 				num2 = m_random.Next(1, 3);
 				if (m_tempBox.Count + num2 > num1)

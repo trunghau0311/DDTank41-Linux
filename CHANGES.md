@@ -24,16 +24,24 @@ once.
 | `SkipCheckCode` | The anti-bot captcha ("pick the number") never shows. It used to appear now and then when starting a ranked match, moving items into the store or disbanding a guild. | off |
 | `BotMatchIgnoreAimTime` | In matches against bots, the time spent aiming does not delay your next turn (bots never paid it). | off |
 
-`MatchMoneyRate`, `MatchGoldRate`, and `MatchExperienceRate` (x1 to x10, default x1, set on the webshop's GM page,
-**Cấu hình server**) multiply the Xu, Vàng, and experience awarded at the end of a battle. The Xu and Vàng rates also
-apply to dungeon cards, boxes shot, and monsters killed in a battle.
+`MatchMoneyRate`, `MatchGoldRate`, `MatchExperienceRate`, and `MatchGiftTokenRate` (default x1, set on the webshop's GM page,
+**Cấu hình server**) multiply the Xu, Vàng, experience, and Lễ kim awarded in battle. The controls save to `Server_Config`
+and request a live game-property reload through GameAdmin.Web and Center. Rates have no x10 cap; they use the server's
+32-bit integer range, and multiplied rewards saturate rather than overflow. Xu and Vàng rates apply to dungeon cards,
+boxes shot, and monsters killed; the Lễ kim rate applies to PVP/PVE rewards, dungeon cards, battle boxes, and monster drops.
 
-Webshop giftcodes can be redeemed from the Type 10 activity code field in the game lobby as well as the webshop player
-tab. Both routes share the same per-account and maximum-use limits.
+The game's lobby **Đặc sắc → Sự kiện** panel lists active GM-managed webshop events with their rewards and a claim
+button. Event claims share the same once-per-account record with the webshop. Giftcode redemption has been removed
+from the game and webshop.
 
-**GM dungeon drops** (webshop GM page, **Rớt đồ phó bản**, table `Project_Player34.Webshop_Dungeon_Drop`): extra items a
-won dungeon gives each player, per dungeon and difficulty, each with its own chance in percent (unbound, permanent, not
-strengthened). The game server re-reads the table once a minute (`Game.Logic/DungeonDropMgr.cs`).
+The webshop GM page's **Nhiệm vụ** tab edits item rewards for existing quests and creates new quests by copying the
+conditions of a compatible existing quest template. Saved changes reload the quest cache through the center server.
+
+**GM dungeon drops** (webshop GM page, **Rớt đồ phó bản**, table `Project_Player34.Webshop_Dungeon_Drop`): selected items
+replace the default dungeon item drops, per dungeon and difficulty. Each card flip rolls the configured chances and
+awards at most one matching item (unbound, permanent, not strengthened); unflipped cards and monsters do not grant
+items automatically. With no GM drop configuration, the original dungeon drops remain. The game server re-reads the
+table once a minute (`Game.Logic/DungeonDropMgr.cs`).
 
 ### Accounts and new characters
 

@@ -637,6 +637,9 @@ package ddt.manager
                case ePackageType.ACTIVE_PULLDOWN:
                   dispatchEvent(new CrazyTankSocketEvent(CrazyTankSocketEvent.ACTIVE_PULLDOWN,pkg));
                   break;
+               case ePackageType.SPECIAL_EVENT:
+                  dispatchEvent(new CrazyTankSocketEvent(CrazyTankSocketEvent.SPECIAL_EVENT,pkg));
+                  break;
                case ePackageType.CARDS_DATA:
                   dispatchEvent(new CrazyTankSocketEvent(CrazyTankSocketEvent.CARDS_DATA,pkg));
                   break;
