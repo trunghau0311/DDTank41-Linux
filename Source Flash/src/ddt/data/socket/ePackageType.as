@@ -239,7 +239,7 @@ package ddt.data.socket
       
       public static const ACTIVE_PULLDOWN:int = 11;
 
-      public static const SPECIAL_EVENT:int = 82;
+      public static const SPECIAL_EVENT:int = 207;
       
       public static const EDITION_ERROR:int = 12;
       
