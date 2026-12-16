@@ -293,14 +293,18 @@ vcgencmd measure_temp           # nhiệt độ Pi (nên dưới 70°C)
 
 ## 12. Cập nhật code từ máy Windows lên Pi (upload_pi.cmd)
 
-Sửa code trong thư mục `DDTank41-Linux` trên máy Windows, rồi **nhấp đúp `upload_pi.cmd`**:
+Sửa code trong thư mục `DDTank41-Linux` trên máy Windows, rồi **nhấp đúp `upload_pi.cmd`** (hoặc `quan_ly_server.cmd`):
 
-1. **Build server trên PC** cho Pi. Trong `quan_ly_server.cmd`, mục **2** cho chọn build full hoặc chỉ build service
+1. **Chọn server để upload.** Máy mới sẽ hiện danh sách trống; chọn **N** để nhập IP/domain, cổng SSH, user,
+   mật khẩu, thư mục game và tên server. Cấu hình được lưu trong `deploy/local/servers.txt` trên PC này
+   (thư mục bị Git bỏ qua), không nằm trong GitHub. Các lần sau chỉ cần chọn server đã lưu.
+2. **Build server trên PC** cho Pi. Trong `quan_ly_server.cmd`, mục **2** cho chọn build full hoặc chỉ build service
    có đầu vào thay đổi; kết quả được cache riêng theo kiến trúc trong `deploy/local/build-cache/`.
    Lần đầu hoặc khi đổi kiến trúc sẽ build full.
-2. Gom bản build + các file đã sửa (so với code gốc GitHub), nén lại (~60 MB).
-3. Hỏi mật khẩu SSH của Pi (gõ không hiện chữ), rồi upload lên Pi.
-4. Trên Pi chỉ **đóng gói image** (`deploy/docker/Dockerfile.prebuilt`, không biên dịch) và khởi động lại server,
+3. Chọn mục **3** để build và upload. Nếu cấu hình server chưa lưu, menu sẽ kiểm tra kết nối và hỏi có lưu thông tin
+   vào PC để lần sau dùng lại không.
+4. Gom bản build + các file đã sửa (so với code gốc GitHub), nén lại (~60 MB), rồi upload lên Pi.
+5. Trên Pi chỉ **đóng gói image** (`deploy/docker/Dockerfile.prebuilt`, không biên dịch) và khởi động lại server,
    hiện tiến độ ngay trong cửa sổ, đợi tới `All services are running`.
 
 Nếu sửa ActionScript trong `Source Flash/src`, cần chạy `deploy/patch-client.sh` với biến `FFDEC` trỏ tới
@@ -310,7 +314,7 @@ chưa nhận thay đổi giao diện.
 Đóng cửa sổ giữa chừng thì bước trên Pi **vẫn chạy tiếp** (xem lại bằng `tail -f ~/rebuild.log`).
 Server chạy nền: thoát ra hay khởi động lại Pi thì server vẫn chạy.
 
-Đổi IP hoặc user của Pi: sửa 2 dòng `PI_HOST`, `PI_USER` trong `upload_pi.cmd`.
+Thêm, sửa hoặc xóa server đã lưu: dùng mục upload trong menu quản lý server; danh sách này chỉ lưu trên PC.
 Cần cài sẵn trên Windows: Git for Windows, .NET SDK 8 trở lên, PuTTY.
 Các handler `.ashx.cs` trong `Tank.Request` được `Tank.Web` biên dịch khi publish; không cần build riêng DLL cũ của `Tank.Request`.
 

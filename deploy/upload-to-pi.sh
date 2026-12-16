@@ -2,17 +2,19 @@
 # Compile the servers on this PC for the Raspberry Pi (dotnet publish -r linux-arm64), upload them together with
 # the files changed in this folder (compared with the GitHub remote this branch tracks), then on the Pi only
 # package them into the Docker image (deploy/docker/Dockerfile.prebuilt) and restart the server.
-# Run from Windows with upload_pi.cmd (needs Git for Windows, the .NET SDK and PuTTY: plink, pscp).
+# Run from Windows through quan_ly_server.cmd (needs Git for Windows, the .NET SDK and PuTTY: plink, pscp).
 #
 #   DDTANK_PUBLIC_URL (e.g. http://vlcm.ddns.net:16200), if set, replaces the game link in the Pi's .env.
-#   PI_HOST, PI_USER, PI_PORT, PI_DIR, PI_RID and BUILD_MODE can be set in the environment.
+#   PI_HOST and PI_USER must be provided by a selected local server profile.
+#   PI_PORT, PI_DIR, PI_RID and BUILD_MODE can also be set in the environment.
 set -euo pipefail
 
-PI_HOST="${PI_HOST:-192.168.70.230}"
-PI_USER="${PI_USER:-pi}"
+PI_HOST="${PI_HOST:-}"
+PI_USER="${PI_USER:-}"
 PI_PORT="${PI_PORT:-22}"
 PI_DIR="${PI_DIR:-DDTank41-Linux}"            # absolute path (/opt/DDTank41-Linux) or folder under the user's home
 PI_DIR="${PI_DIR%/}"
+[[ -n "$PI_HOST" && -n "$PI_USER" ]] || { echo "Chua chon server. Hay them/chon server trong quan_ly_server.cmd."; exit 1; }
 [[ -n "$PI_DIR" && "$PI_DIR" != *"'"* ]] || { echo "PI_DIR khong hop le (khong chua dau nhay don)."; exit 1; }
 # Quotes stay literal in the generated build-on-pi.sh, so the Pi shell interprets them there.
 if [[ "$PI_DIR" == /* ]]; then

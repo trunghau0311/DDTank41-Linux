@@ -99,22 +99,6 @@ load_conf() {
 }
 
 # ---------- saved servers ----------
-import_old_cmd_files() {  # first run: the servers of upload_pi_at_home.cmd and upload_pi.cmd
-  [ -s "$SERVERS" ] && return
-  local f name host port user pass
-  for f in upload_pi_at_home.cmd upload_pi.cmd; do
-    [ -f "$f" ] || continue
-    host="$(sed -n 's/^set PI_HOST=//p' "$f" | tr -d '\r')"
-    port="$(sed -n 's/^set PI_PORT=//p' "$f" | tr -d '\r')"
-    user="$(sed -n 's/^set PI_USER=//p' "$f" | tr -d '\r')"
-    pass="$(sed -n 's/^set PI_PASS=//p' "$f" | tr -d '\r')"
-    [ -n "$host" ] || continue
-    if [ "$f" = upload_pi_at_home.cmd ]; then name="Pi trong nha (LAN)"; else name="Pi qua Internet"; fi
-    printf '%s|%s|%s|%s|%s|%s|%s\n' "$name" "$host" "${port:-22}" "${user:-pi}" "$pass" "DDTank41-Linux" "linux-arm64" >> "$SERVERS"
-  done
-  [ -s "$SERVERS" ] && echo "(Da lay san danh sach server tu upload_pi_at_home.cmd va upload_pi.cmd)"
-}
-
 list_servers() {
   local i=0 last name host port user pass dir rid
   last="$(get_kv "$SETTINGS" LAST_SERVER)"
@@ -162,7 +146,6 @@ new_server() {
 }
 
 choose_server() {
-  import_old_cmd_files
   while true; do
     echo; echo "=== Chon server de upload ==="
     list_servers
