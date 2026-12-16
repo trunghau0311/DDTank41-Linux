@@ -913,6 +913,7 @@ namespace Game.Server
                     break;
                 case eReloadType.gameproperties:
                     GameProperties.Refresh();
+                    Battle.BattleMgr.ReloadGameProperties();
                     result = true;
                     break;
                 case eReloadType.edictum:

@@ -197,6 +197,7 @@ namespace Fighting.Server
 				{
 					return false;
 				}
+				GameProperties.Refresh();
 				ProxyRoomMgr.Start();
 				GameMgr.Start();
 				GameEventMgr.Notify(GameServerEvent.Started, this);

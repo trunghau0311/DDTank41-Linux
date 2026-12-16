@@ -128,6 +128,16 @@ $options = [
     <p class="msg" id="rateMsg" hidden></p>
 </div>
 <div class="box">
+    <h2>Thời gian chờ gặp bot (trận tự do)</h2>
+    <p class="hint">Số giây một trận tự do tìm đối thủ là người chơi trước khi bot vào đánh (0 = gặp bot ngay, tối đa 3600).
+        Máy chủ ghép trận mỗi 5 giây nên thời gian thực tế làm tròn lên bội số của 5. Có hiệu lực ngay cho các lượt tìm trận.</p>
+    <div class="row">
+        <label>Chờ <input type="number" id="AutoBotWaitSeconds" class="gameSetting" min="0" max="3600" value="0" disabled> giây</label>
+        <button type="button" id="botSave" disabled>Lưu</button>
+    </div>
+    <p class="msg" id="botMsg" hidden></p>
+</div>
+<div class="box">
     <h2>Danh sách vật phẩm của webshop</h2>
     <p class="hint">Webshop chỉ hiện và chỉ gửi vật phẩm có trong game: bán ở Shop / shop Guild, rơi ở phó bản, phần thưởng
         nhiệm vụ, hộp quà, sự kiện, hoạt động, quà đăng nhập... Vật phẩm không có nguồn nào (đồ chưa hoàn thiện, của phiên bản khác)
@@ -159,11 +169,28 @@ api("options", {}, true).then(function (r) {
     });
 });
 var rateBoxes = document.querySelectorAll(".gameRate"), rateSave = document.getElementById("rateSave"), rateMsg = document.getElementById("rateMsg");
+var botBox = document.getElementById("AutoBotWaitSeconds"), botSave = document.getElementById("botSave"), botMsg = document.getElementById("botMsg");
 api("rates", {}, true).then(function (r) {
-    if (r.error) { say(rateMsg, r.error, false); return; }
+    if (r.error) { say(rateMsg, r.error, false); say(botMsg, r.error, false); return; }
     rateBoxes.forEach(function (b) { if (r.rates[b.id]) b.value = r.rates[b.id]; b.disabled = false; });
     rateSave.disabled = false;
+    if (r.rates.AutoBotWaitSeconds != null) {
+        botBox.value = r.rates.AutoBotWaitSeconds; botBox.disabled = false; botSave.disabled = false;
+    } else {
+        say(botMsg, "Máy chủ game chưa cập nhật bản hỗ trợ cài đặt này.", false);
+    }
 });
+botSave.onclick = function () {
+    botSave.disabled = true;
+    var seconds = Math.max(0, Math.min(3600, Math.round(+botBox.value || 0)));
+    botBox.value = seconds;
+    api("rate_set", { name: "AutoBotWaitSeconds", value: seconds }, true).then(function (r) {
+        botSave.disabled = false;
+        if (r.error || !r.saved) say(botMsg, r.error || "Lưu thất bại!", false);
+        else say(botMsg, r.reloaded ? "Đã lưu và áp dụng cho máy chủ."
+            : "Đã lưu. Không kết nối được máy chủ trung tâm: áp dụng khi khởi động lại máy chủ game.", true);
+    });
+};
 rateSave.onclick = function () {
     rateSave.disabled = true;
     var jobs = Array.prototype.map.call(rateBoxes, function (b) {

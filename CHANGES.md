@@ -55,8 +55,10 @@ table once a minute (`Game.Logic/DungeonDropMgr.cs`).
 
 ### Battles and bots
 
-- **Bot matches start right away:** `AutoBotWaitSeconds` is 0 in `Fighting.Service/App.config`. The original
-  waited about 20 seconds for real players before falling back to a bot.
+- **Bot wait time set on the GM page:** `AutoBotWaitSeconds` (`Server_Config`, webshop GM page **Cấu hình server**,
+  0 to 3600, default 0 = a bot joins right away) is how long a free PvP match looks for real players before falling
+  back to a bot. Matchmaking runs every 5 seconds, so the wait rounds up to a multiple of 5. Saving it reloads the
+  game and fighting servers. The original waited about 20 seconds.
 - **How many bots:** in the PvP room, the host chooses with the **"Đấu với: N bot"** button how many bots
   (1-4) matchmaking falls back to.
 - **The player always takes the first turn** against bots.
@@ -132,6 +134,18 @@ The original GameAdmin site (WebForms) runs again on .NET 8 (`GameAdmin.Web`), w
   restart.
 - **Game AI scripts** were rebuilt from the original `Game.Server.dll`, because the scripts in git didn't
   match the shipped server.
+- **Dungeons stuck after the first mission ("0/1 ready"):** the lobby event panel had taken packet code 82,
+  which is the client's "start the next mission" (`GameUserStartHandler`), so players never became ready for
+  missions 2, 3, 4. The event panel now uses code 207 (`ePackageType.SPECIAL_EVENT`, server and client).
+- **Balances wrapping negative:** with reward rates no longer capped, a big reward added to a big Xu, Vàng,
+  Lễ kim or experience balance wrapped it to a negative number. The balances (and the experience rate
+  scaling) now stop at the 32-bit maximum (`GamePlayer.AddCapped` / `ScaleCapped`).
+- **Fighting server ignored `Server_Config`:** it never loaded the game properties, so battle rates did not
+  apply to games it ran. It now loads them at start and reloads when the GM page saves (game server →
+  fighting server packet `RELOAD_GAME_PROPERTIES = 90`).
+- **Dungeon drop list in the room stayed old:** `/Request/*.xml` (e.g. `LoadPVEItems.xml`, rebuilt when the GM
+  page saves dungeon drops) had no cache header, so browsers kept old lists. They are now revalidated on every
+  load; players see the new list after reloading the game (F5).
 
 ### Database and hosting
 

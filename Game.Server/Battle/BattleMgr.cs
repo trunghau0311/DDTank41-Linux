@@ -205,6 +205,21 @@ namespace Game.Server.Battle
 			return m_list;
         }
 
+        /// <summary>Makes the connected fighting servers re-read Server_Config too (battle rates, AutoBot wait).</summary>
+        public static void ReloadGameProperties()
+        {
+			lock (m_list)
+			{
+				foreach (BattleServer item in m_list)
+				{
+					if (item.IsActive)
+					{
+						item.Server.SendTCP(new Game.Base.Packets.GSPacketIn((byte)Game.Logic.Protocol.eFightPackageType.RELOAD_GAME_PROPERTIES));
+					}
+				}
+			}
+        }
+
         static BattleMgr()
         {
 			log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);

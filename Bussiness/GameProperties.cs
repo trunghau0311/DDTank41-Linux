@@ -88,6 +88,9 @@ namespace Bussiness
         [ConfigProperty("BotMatchIgnoreAimTime", "In matches against bots, the time spent aiming does not delay the next turn", false)]
 		public static bool BotMatchIgnoreAimTime;
 
+        [ConfigProperty("AutoBotWaitSeconds", "Seconds a free PvP match waits for a human opponent before an AutoBot joins (0 = right away)", 0)]
+		public static int AutoBotWaitSeconds;
+
         [ConfigProperty("SkipCheckCode", "Never show the anti-bot captcha (pick the number) to players", false)]
 		public static bool SkipCheckCode;
 

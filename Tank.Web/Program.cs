@@ -96,7 +96,9 @@ namespace Tank.Web
                 Directory.CreateDirectory(settings.ResourceCacheRoot);
                 ServeStatic(app, "/resource", settings.ResourceCacheRoot, contentTypes, serveUnknownFileTypes: true);
             }
-            ServeStatic(app, "/Request", settings.RequestRoot, contentTypes);
+            // The XML files here are rebuilt while the server runs (e.g. LoadPVEItems.xml when the webshop GM page saves
+            // dungeon drops): revalidate them too, or browsers keep showing the old lists from their cache.
+            ServeStatic(app, "/Request", settings.RequestRoot, contentTypes, revalidate: true);
             ServeStatic(app, "", settings.SiteRoot, contentTypes);
 
             // Optionally fetch /resource/ files that are not available locally from an upstream site.

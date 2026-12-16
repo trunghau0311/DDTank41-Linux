@@ -20,9 +20,9 @@ namespace Fighting.Server.Rooms
 
         /// <summary>
         /// Matchmaking ticks a Match room waits for a human opponent before an AutoBot is requested.
-        /// appSettings "AutoBotWaitSeconds" (0 = request a bot on the first tick); default 4 ticks (~20s).
+        /// Server_Config "AutoBotWaitSeconds" (0 = request a bot on the first tick), set on the webshop GM page.
         /// </summary>
-        public static readonly int AUTO_BOT_WAIT_TICKS = ReadAutoBotWaitTicks();
+        public static int AUTO_BOT_WAIT_TICKS => GetAutoBotWaitTicks();
 
         public static readonly int CLEAR_ROOM_INTERVAL = 250;
 
@@ -385,13 +385,10 @@ namespace Fighting.Server.Rooms
             }
         }
 
-        private static int ReadAutoBotWaitTicks()
+        private static int GetAutoBotWaitTicks()
         {
-            if (!int.TryParse(System.Configuration.ConfigurationManager.AppSettings["AutoBotWaitSeconds"], out int seconds))
-            {
-                return 4;
-            }
-            return seconds <= 0 ? 0 : (seconds * 1000 + PICK_UP_INTERVAL - 1) / PICK_UP_INTERVAL;
+            long seconds = Bussiness.GameProperties.AutoBotWaitSeconds;
+            return seconds <= 0 ? 0 : (int)((seconds * 1000 + PICK_UP_INTERVAL - 1) / PICK_UP_INTERVAL);
         }
 
         /// <summary>

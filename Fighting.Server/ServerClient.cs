@@ -74,6 +74,9 @@ namespace Fighting.Server
 			case 83:
 				HandlePlayerExit(pkg);
 				break;
+			case (int)eFightPackageType.RELOAD_GAME_PROPERTIES:
+				GameProperties.Refresh();
+				break;
 			default:
 			{
 				eFightPackageType eFightPackageType = (eFightPackageType)code;

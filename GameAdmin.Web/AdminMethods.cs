@@ -344,34 +344,38 @@ namespace GameAdmin.Web
             }
         }
 
-        /// <summary>The whole-number Server_Config settings the webshop GM page can set for battle reward multipliers.</summary>
-        private static readonly string[] GameRates =
+        /// <summary>
+        /// The whole-number Server_Config settings the webshop GM page can set: battle reward multipliers and
+        /// the seconds a free PvP match waits before an AutoBot joins. Each with its allowed range and the value
+        /// used when it is missing from Server_Config.
+        /// </summary>
+        private static readonly Dictionary<string, (int Min, int Max, int Default)> GameRates = new Dictionary<string, (int, int, int)>
         {
-            nameof(GameProperties.MatchMoneyRate),
-            nameof(GameProperties.MatchGoldRate),
-            nameof(GameProperties.MatchExperienceRate),
-            nameof(GameProperties.MatchGiftTokenRate),
+            [nameof(GameProperties.MatchMoneyRate)] = (1, int.MaxValue, 1),
+            [nameof(GameProperties.MatchGoldRate)] = (1, int.MaxValue, 1),
+            [nameof(GameProperties.MatchExperienceRate)] = (1, int.MaxValue, 1),
+            [nameof(GameProperties.MatchGiftTokenRate)] = (1, int.MaxValue, 1),
+            [nameof(GameProperties.AutoBotWaitSeconds)] = (0, 3600, 0),
         };
 
-        public const int MaxGameRate = int.MaxValue;
-
-        /// <summary>The current value of each multiplier (1 when missing from Server_Config).</summary>
+        /// <summary>The current value of each setting (its default when missing from Server_Config).</summary>
         public static Dictionary<string, int> GetGameRates()
         {
             Dictionary<string, int> rates = new Dictionary<string, int>();
             using ServiceBussiness business = new ServiceBussiness();
-            foreach (string name in GameRates)
+            foreach (var (name, range) in GameRates)
             {
                 ServerProperty property = business.GetServerPropertyByKey(name);
-                rates[name] = property != null && int.TryParse(property.Value, out int value) ? Math.Clamp(value, 1, MaxGameRate) : 1;
+                rates[name] = property != null && int.TryParse(property.Value, out int value)
+                    ? Math.Clamp(value, range.Min, range.Max) : range.Default;
             }
             return rates;
         }
 
-        /// <summary>Saves one multiplier (1 to MaxGameRate), then reloads the servers like SetGameOption.</summary>
+        /// <summary>Saves one setting (within its range), then reloads the servers like SetGameOption.</summary>
         public static object SetGameRate(string Name, int Value)
         {
-            if (Array.IndexOf(GameRates, Name) < 0 || Value < 1 || Value > MaxGameRate)
+            if (Name == null || !GameRates.TryGetValue(Name, out var range) || Value < range.Min || Value > range.Max)
             {
                 return new { Saved = false, Reloaded = false };
             }
