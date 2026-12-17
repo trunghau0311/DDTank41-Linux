@@ -291,32 +291,89 @@ vcgencmd measure_temp           # nhiệt độ Pi (nên dưới 70°C)
 
 ---
 
-## 12. Cập nhật code từ máy Windows lên Pi (upload_pi.cmd)
+## 12. Cập nhật server từ máy Windows (quan_ly_server.cmd)
 
-Sửa code trong thư mục `DDTank41-Linux` trên máy Windows, rồi **nhấp đúp `upload_pi.cmd`** (hoặc `quan_ly_server.cmd`):
+Sửa code trong thư mục `DDTank41-Linux` trên máy Windows, rồi **nhấp đúp `quan_ly_server.cmd`**
+(`upload_pi.cmd` mở đúng menu này). Cần cài sẵn trên Windows: Git for Windows, .NET SDK 8 trở lên, PuTTY.
 
-1. **Chọn server để upload.** Máy mới sẽ hiện danh sách trống; chọn **N** để nhập IP/domain, cổng SSH, user,
-   mật khẩu, thư mục game và tên server. Cấu hình được lưu trong `deploy/local/servers.txt` trên PC này
-   (thư mục bị Git bỏ qua), không nằm trong GitHub. Các lần sau chỉ cần chọn server đã lưu.
-2. **Build server trên PC** cho Pi. Trong `quan_ly_server.cmd`, mục **2** cho chọn build full hoặc chỉ build service
-   có đầu vào thay đổi; kết quả được cache riêng theo kiến trúc trong `deploy/local/build-cache/`.
-   Lần đầu hoặc khi đổi kiến trúc sẽ build full.
-3. Chọn mục **3** để build và upload. Nếu cấu hình server chưa lưu, menu sẽ kiểm tra kết nối và hỏi có lưu thông tin
-   vào PC để lần sau dùng lại không.
-4. Gom bản build + các file đã sửa (so với code gốc GitHub), nén lại (~60 MB), rồi upload lên Pi.
-5. Trên Pi chỉ **đóng gói image** (`deploy/docker/Dockerfile.prebuilt`, không biên dịch) và khởi động lại server,
-   hiện tiến độ ngay trong cửa sổ, đợi tới `All services are running`.
+```
+=================== QUAN LY SERVER GUNNY ===================
+  1. Doi domain (link) server
+  2. Chon loai may va che do build
+  3. Build (thuong hoac full) va upload len server, chay dich vu
+  4. Sua mat khau DB (ddtank) - khi Fighting bao login failed
+  5. Giai nen resource-cache tu GitHub len server (neu chua co)
+  6. Upload nhanh file khong can build (webshop, swf/xml/anh/css/js, script)
+  0. Thoat (server van chay)
+```
 
-Nếu sửa ActionScript trong `Source Flash/src`, cần chạy `deploy/patch-client.sh` với biến `FFDEC` trỏ tới
-`ffdec.jar` trước khi upload; script cập nhật `Source Flash/FlashSV1/2.png`. Chỉ upload file `.as` thì client game
-chưa nhận thay đổi giao diện.
+### 12.1. Chọn server
 
-Đóng cửa sổ giữa chừng thì bước trên Pi **vẫn chạy tiếp** (xem lại bằng `tail -f ~/rebuild.log`).
-Server chạy nền: thoát ra hay khởi động lại Pi thì server vẫn chạy.
+Mục 3, 4, 5, 6 đều hỏi server trước. Máy mới có danh sách trống: chọn **N** để nhập IP/domain, cổng SSH, user,
+mật khẩu, thư mục game (vd. `DDTank41-Linux` trong home, hoặc đường dẫn tuyệt đối `/opt/DDTank41-Linux`) và tên server.
+Menu kiểm tra kết nối, nhận loại CPU (ARM hay x64), hỏi có lưu lại không. Danh sách lưu trong
+`deploy/local/servers.txt` **chỉ trên PC này** (không lên GitHub). Lần sau nhấn Enter là chọn server dùng lần trước.
+Server mới chưa có Docker / code game thì menu tự cài (cần mật khẩu sudo).
 
-Thêm, sửa hoặc xóa server đã lưu: dùng mục upload trong menu quản lý server; danh sách này chỉ lưu trên PC.
-Cần cài sẵn trên Windows: Git for Windows, .NET SDK 8 trở lên, PuTTY.
-Các handler `.ashx.cs` trong `Tank.Request` được `Tank.Web` biên dịch khi publish; không cần build riêng DLL cũ của `Tank.Request`.
+### 12.2. Nên chọn mục nào?
+
+| Đã sửa gì | Chọn | Game khởi động lại? |
+|---|---|---|
+| Code C# (`.cs`, `.csproj`), cấu hình server (`App.config`), file ngôn ngữ `.txt`, `start.sh`, Dockerfile, `docker-compose.yml`, `Tank.Request` | **Mục 3** | Có (người chơi bị ngắt 1–3 phút) |
+| Chỉ webshop / trang GM (`deploy/webshop/src`: PHP, JS, CSS) | **Mục 6** | Không |
+| Chỉ client hoặc file tĩnh: `Source Flash/FlashSV1` (swf, xml, `1.png`, `2.png`, ảnh), `Tank.Flash`, `GameAdmin` (css, js, ảnh, html) | **Mục 6** | Không |
+| Script `deploy/*.sh`, `deploy/docker/*.sh` | **Mục 6** | Không |
+| Không chắc | **Mục 3**, rồi **mục 6** | Có |
+
+Nên chạy **mục 6 sau mỗi lần chạy mục 3**: mục 3 chỉ gửi file khác so với GitHub, nên file đã đẩy lên GitHub mà
+chưa upload (vd. client `2.png` sau khi đồng bộ từ máy khác) sẽ bị bỏ qua; mục 6 so từng file với server nên bù được.
+
+### 12.3. Mục 3: build và upload
+
+1. Chọn server (12.1).
+2. Chọn **kiểu build** (lựa chọn được nhớ cho lần sau):
+   - **1. Build thường**: chỉ build service có mã thay đổi (nhanh). Kết quả được cache theo kiến trúc trong
+     `deploy/local/build-cache/`.
+   - **2. Build full**: build lại dll của tất cả service. Dùng khi build thường bị lỗi lạ, khi đổi máy/kiến trúc,
+     hoặc khi không chắc service nào bị ảnh hưởng.
+3. Menu build server trên PC cho đúng loại CPU, gom bản build + các file đã sửa (so với GitHub), nén (~60 MB),
+   upload lên server.
+4. Trên server chỉ **đóng gói image** (`deploy/docker/Dockerfile.prebuilt`, không biên dịch) và khởi động lại,
+   hiện tiến độ ngay trong cửa sổ, đợi tới `All services are running`. Cuối cùng kiểm tra webshop (cổng 16210).
+
+Đóng cửa sổ giữa chừng thì bước trên server **vẫn chạy tiếp** (xem lại bằng `tail -f ~/rebuild.log`).
+Nếu lỗi xảy ra **lúc build trên PC** (chưa tới bước upload) thì server không đổi gì: sửa lỗi rồi chạy lại,
+có thể chọn build full. Đừng chạy `dotnet build` khác cùng lúc với mục 3 (dễ khóa file).
+Báo `Khong chep duoc ban build moi ... (file dang bi mo?)` hoặc `mv: ... Permission denied`: Windows đang giữ file
+dll vừa build (phần mềm diệt virus đang quét, cửa sổ Explorer mở thư mục `deploy/local/build-cache`, hoặc một lần build
+khác chưa tắt). Đợi vài giây, đóng các cửa sổ đó rồi chạy lại mục 3; service bị thiếu trong cache sẽ được build lại.
+
+Mục **2** chọn loại CPU (ARM 64-bit cho Raspberry Pi / Orange Pi, x64 cho PC / VPS) và kiểu build mặc định,
+có thể build thử trên PC mà không upload.
+
+### 12.4. Mục 6: upload nhanh, không build
+
+1. Chọn server (12.1).
+2. Menu so **từng file** trên PC với file trên server và liệt kê:
+   - `[webshop]` file trong `deploy/webshop/src`: container webshop đọc thẳng thư mục này, có hiệu lực ngay.
+   - `[game web]` file tĩnh của client/trang web: ghi vào thư mục server **và** chép vào container game đang chạy
+     (`docker cp`), có hiệu lực ngay; lần build sau vẫn giữ.
+   - `[script]` script trên server: dùng từ lần chạy sau.
+   - Danh sách **"CAN BUILD"**: file đã sửa nhưng phải dùng mục 3 (menu không upload các file này).
+3. Gõ **Y** để upload. Menu kiểm tra cú pháp PHP, làm mới danh sách vật phẩm webshop, báo mã HTTP của webshop
+   (16210) và game (16200).
+4. Trên trình duyệt bấm **Ctrl+F5** để tải lại CSS/JS; người chơi tải lại trang game để nhận client mới.
+
+Mục 6 **không bao giờ** gửi `Tank.Request`: game tự ghi lại các file XML trong đó khi đang chạy (bảng xếp hạng,
+`LoadPVEItems.xml`, `QuestList.xml`), chép đè sẽ mất dữ liệu mới. Mục 6 cũng không xóa file trên server.
+
+### 12.5. Lưu ý khác
+
+- Sửa ActionScript trong `Source Flash/src`: phải chạy `deploy/patch-client.sh` (biến `FFDEC` trỏ tới `ffdec.jar`)
+  để cập nhật `Source Flash/FlashSV1/2.png`, rồi upload bằng **mục 6**. Chỉ sửa file `.as` thì client chưa đổi.
+- Các handler `.ashx.cs` trong `Tank.Request` được `Tank.Web` biên dịch khi publish; không cần build DLL riêng.
+- Sửa xong và chạy ổn thì đẩy code lên GitHub bằng `dong_bo_github.cmd` (một nhánh `main` dùng chung nhiều máy).
+- Server chạy nền: thoát menu hay khởi động lại Pi thì server vẫn chạy.
 
 Muốn build trên Pi như cũ (không dùng PC):
 
@@ -329,8 +386,8 @@ docker compose up -d --build
 
 ## 13. Webshop (Apache + PHP, cổng 16210)
 
-Webshop chạy trong container riêng `webshop` (code ở `deploy/webshop/`), tự build khi chạy `upload_pi.cmd`
-hoặc `docker compose up -d --build`.
+Webshop chạy trong container riêng `webshop` (code ở `deploy/webshop/`). Container đọc thẳng thư mục
+`deploy/webshop/src` trên server, nên sửa PHP/JS/CSS chỉ cần **mục 6** (12.4), không cần build.
 
 | Trang | Địa chỉ | Dùng cho |
 |---|---|---|
@@ -338,6 +395,8 @@ hoặc `docker compose up -d --build`.
 | Webshop – tab **GM** | `http://vlcm.ddns.net:16210/admin.php` | Mật khẩu = `DDTANK_ADMIN_PASSWORD`. Có cấu hình server, gửi thư/vật phẩm/tiền, thông báo máy chủ, hệ số Xu/Vàng/Kinh nghiệm/Lễ kim nhận từ trận đấu (mặc định x1, không còn trần x10; giới hạn theo số nguyên máy chủ), quản lý **vật phẩm nhiệm vụ** (sửa thưởng nhiệm vụ có sẵn hoặc tạo nhiệm vụ mới từ mẫu điều kiện), và cấu hình **rớt đồ phó bản** (danh sách đã cài nhóm theo phó bản, bấm để xem từng độ khó, tích chọn để xóa nhiều mục). Người chơi nhận quà sự kiện ở webshop hoặc trong game tại **Đặc sắc → Sự kiện**; mỗi tài khoản nhận một lần. Danh sách vật phẩm lọc được theo **nguồn** (Shop, Rơi đồ, Phó bản, Nhiệm vụ...) |
 
 - Vật phẩm gửi vào **thư trong game**, vĩnh viễn, không trừ xu. Người đang online nhận thư ngay.
+- Webshop chỉ cho nhận vật phẩm có trong game (bán ở shop, rơi ở phó bản, thưởng nhiệm vụ, sự kiện...) và
+  **đủ 23 huy hiệu**. Sau khi sửa database game (thêm shop, phó bản...), vào tab GM **Cấu hình server** bấm cập nhật danh sách.
 - Hình vật phẩm lấy từ chính server game (cổng 16200), **không cần NAT thêm cổng CDN**.
 - Router: NAT thêm **TCP 16210 → 192.168.70.230:16210**.
 - Tùy chọn trong `.env` (sửa xong chạy `docker compose up -d`):
@@ -345,3 +404,28 @@ hoặc `docker compose up -d --build`.
   - `WEBSHOP_MAX_STRENGTHEN=12`: cấp cường hóa cao nhất được chọn (0–15).
   - `DDTANK_WEBSHOP_BIND=127.0.0.1`: tắt webshop với bên ngoài.
 - Lịch sử nhận đồ: bảng `Project_Player34.Webshop_Log`.
+
+### 13.1. Tab GM: Nhiệm vụ
+
+- **Chọn nhiệm vụ:** gõ tên hoặc ID vào ô **Lọc** bên trái combobox (không cần dấu, không phân biệt hoa thường),
+  combobox chỉ còn các nhiệm vụ khớp. Ô lọc tương tự có ở **Mẫu điều kiện** và ở combobox **Phó bản** của tab Rớt đồ.
+- **Thêm vật phẩm thưởng:** bấm "Chọn vật phẩm cho nhiệm vụ đang sửa", rồi bấm vật phẩm ở khung **Chọn vật phẩm**
+  (tối đa 20 món). Bấm **Lưu vật phẩm thưởng**; máy chủ nạp lại nhiệm vụ, áp dụng cho lần nhận nhiệm vụ sau.
+- Các cột của mỗi vật phẩm:
+
+  | Cột | Ý nghĩa |
+  |---|---|
+  | SL | Số lượng |
+  | Hạn ngày | Số ngày dùng, 0 = vĩnh viễn |
+  | Cường hóa | Cấp cường hóa (0–15) |
+  | Công / Thủ / Nhanh / May mắn | Chỉ số **hợp thành** cộng thêm (0–50), không đổi chỉ số gốc của vật phẩm |
+  | Chọn lựa | Có tick: người chơi **chọn 1 món** trong các món có tick; món không tick thì nhận hết |
+  | Tính SL, Khóa | Hiện game chưa dùng: vật phẩm thưởng nhiệm vụ luôn bị khóa và nhận đúng SL |
+
+- **Thưởng riêng cho nam và nữ:** cho cả đồ nam và đồ nữ vào **cùng một danh sách**. Game tự lọc theo giới tính
+  của vật phẩm: nhân vật nam chỉ thấy và nhận đồ nam, nhân vật nữ chỉ đồ nữ; đồ dùng chung (đạo cụ, đá, vũ khí...)
+  thì ai cũng nhận. Ở khung Chọn vật phẩm, lọc giới tính **Nam** / **Nữ** để tìm đồ. Đồ dùng chung không chia
+  riêng theo giới tính được.
+- Sau khi lưu, nếu hiện "Chưa làm mới được resource QuestList.xml ... quyền IP quản trị": server đang chạy bản cũ,
+  cần chạy **mục 3** một lần (bản mới cho phép container webshop làm mới file này). Tab Rớt đồ dùng chung cơ chế
+  này cho `LoadPVEItems.xml`.

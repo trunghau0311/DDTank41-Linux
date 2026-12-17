@@ -164,6 +164,20 @@ again:
 python3 deploy/prefetch-resources.py --jobs 2 --delay 0.2
 ```
 
+## Updating a server from Windows
+
+`quan_ly_server.cmd` (Git for Windows, .NET SDK 8+, PuTTY) builds on the PC and updates a saved server over SSH
+(servers are kept in `deploy/local/servers.txt`, on that PC only). Full steps in Vietnamese:
+[HUONG-DAN-RASPBERRY-PI.md, section 12](HUONG-DAN-RASPBERRY-PI.md#12-cập-nhật-server-từ-máy-windows-quan_ly_servercmd).
+
+| Changed | Menu item | Game restarts |
+|---|---|---|
+| C# code, server config, language files, `start.sh`, Dockerfile, compose, `Tank.Request` | **3** (asks: normal build = changed services only, or full build = every service) | yes |
+| Webshop (`deploy/webshop/src`), static client/site files (swf, xml, pictures, css, js, html in `Source Flash/FlashSV1`, `Tank.Flash`, `GameAdmin`), helper scripts | **6** (compares each file with the server and sends only the different ones, no build) | no |
+
+Item 3 sends only the files that differ from GitHub, so run item 6 after it: it also sends files that were pushed
+to GitHub but never uploaded. Item 6 never sends `Tank.Request`, whose XML files the game rewrites while it runs.
+
 ## Admin site
 
 Port 16201 (see [Ports](#ports)); <http://127.0.0.1:8081/> without Docker. The password is

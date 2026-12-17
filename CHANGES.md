@@ -182,6 +182,10 @@ The original GameAdmin site (WebForms) runs again on .NET 8 (`GameAdmin.Web`), w
   helper scripts. It compares each file with the server's copy, so it also sends files that item 3 skipped because
   they were already on GitHub. It lists the changed files that still need item 3, and never sends `Tank.Request`,
   whose XML files the game rewrites while it runs.
+- **Build stopped with `mv: ... Permission denied`** on Windows: moving a freshly built service into the build cache
+  failed while a file in it was still open (antivirus scan, leftover build process), and that service was missing
+  from the cache afterwards. The move is now retried, then done as a copy, and the old build is put back if it
+  still fails; MSBuild no longer leaves background processes running.
 - **Linux and the browser:** every server runs on .NET 8 on Linux. Tank.Web serves the site, the client's
   HTTP API and the art files, and passes the game socket through a WebSocket, because Ruffle cannot open raw
   TCP sockets.

@@ -161,6 +161,10 @@ Gói tin client ↔ game dùng chung không gian mã 1 byte. Trước khi thêm 
     `Source Flash/FlashSV1` → `/srv/ddtank/flash`, `Tank.Flash`, `GameAdmin` (ghi cả vào thư mục và `docker cp` vào container
     game đang chạy), `H` script `deploy/*.sh`, `deploy/docker/*.sh` (trừ `start.sh`, nằm trong image). Liệt kê file đổi còn cần
     mục 3. `Tank.Request` bị loại (xem mục 5).
+  - `upload-to-pi.sh`: chuyển bản build vào `build-cache/<rid>/prebuilt/` bằng `move_dir` (thử lại `mv`, rồi `cp -a`;
+    Windows không đổi tên được thư mục có file đang mở), `MSBUILDDISABLENODEREUSE=1` + `-nodeReuse:false
+    -p:UseSharedCompilation=false` để không còn tiến trình MSBuild/VBCSCompiler giữ file. Service thiếu trong `prebuilt/`
+    luôn được build lại dù dấu vân tay khớp.
   - Lệnh `plink` đọc stdin: trong menu, lệnh `remote` chạy giữa các câu hỏi phải có `</dev/null`, nếu không nó nuốt câu trả lời.
 - Sửa ActionScript: phải chạy `deploy/patch-client.sh` (biến `FFDEC`); danh sách class được patch nằm trong script.
   Trên PC này đã có sẵn (ngoài repo): Java portable `D:\Gunny4.1 linux\tools\jdk-21.0.13.1+2-jre` và FFDec 26.6.0
