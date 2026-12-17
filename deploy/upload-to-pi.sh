@@ -121,6 +121,22 @@ for p in $SERVICES; do
   fi
 done
 
+# Windows refuses to rename a folder while a file in it is open (antivirus scanning the new dlls, a build process
+# still running): try again for a while, then copy instead of renaming.
+move_dir() {  # move_dir from to
+  local i
+  for i in 1 2 3 4 5 6; do
+    mv "$1" "$2" 2>/dev/null && return 0
+    sleep 2
+  done
+  rm -rf "$2" 2>/dev/null
+  cp -a "$1" "$2" || return 1
+  rm -rf "$1" 2>/dev/null || true
+}
+
+# No MSBuild / compiler processes left running after the build: they can hold the new files open.
+export MSBUILDDISABLENODEREUSE=1
+
 echo "=== Build mode: $BUILD_MODE; services can build: ${BUILD_SERVICES[*]:-(none)} ==="
 echo "=== Build server tren PC cho Pi (${PI_RID}) ( $(date '+%H:%M:%S') ) ==="
 for p in "${BUILD_SERVICES[@]}"; do
@@ -128,13 +144,20 @@ for p in "${BUILD_SERVICES[@]}"; do
   output_tmp="$CACHE_STAGE/$p"
   mkdir -p "$output_tmp"
   dotnet publish "$p/$p.csproj" -c Release -r "$PI_RID" --self-contained false \
-    -o "$(cygpath -w "$output_tmp")" -nologo -v q -clp:ErrorsOnly \
+    -o "$(cygpath -w "$output_tmp")" -nologo -v q -clp:ErrorsOnly -nodeReuse:false -p:UseSharedCompilation=false \
     || { echo "!!! BUILD LOI o $p - sua loi roi chay lai"; exit 1; }
 
   output="$CACHE_ROOT/prebuilt/$p"
   mkdir -p "$(dirname "$output")"
-  if [ -d "$output" ]; then mv "$output" "$CACHE_STAGE/old-$p"; fi
-  mv "$output_tmp" "$output"
+  if [ -d "$output" ]; then
+    move_dir "$output" "$CACHE_STAGE/old-$p" \
+      || { echo "!!! Khong cat duoc ban build cu $p (file dang bi mo?) - dong chuong trinh dang mo no roi chay lai"; exit 1; }
+  fi
+  if ! move_dir "$output_tmp" "$output"; then
+    # keep the previous build in the cache, so the next run still has every service
+    [ -d "$CACHE_STAGE/old-$p" ] && move_dir "$CACHE_STAGE/old-$p" "$output"
+    echo "!!! Khong chep duoc ban build moi $p vao cache (file dang bi mo?) - chay lai"; exit 1
+  fi
   printf '%s\n' "${SERVICE_FINGERPRINTS[$p]}" > "$CACHE_STAGE/$p.sha256"
   mv "$CACHE_STAGE/$p.sha256" "$CACHE_ROOT/$p.sha256"
 done
