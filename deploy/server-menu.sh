@@ -7,6 +7,7 @@
 #      server if it has no Docker / game code yet, offer to save it), then back to this menu
 #   4. align MariaDB's ddtank password with .env (Fighting.Service fails to start on a mismatch)
 #   5. unpack the resource-cache pack committed in GitHub when a server has no game art
+#   6. quick upload of the files that need no build (webshop, static client/site files, helper scripts)
 #   0. quit: the servers keep running
 # Uses deploy/upload-to-pi.sh for the build and upload. Needs Git for Windows, the .NET SDK and PuTTY.
 set -u
@@ -496,6 +497,136 @@ unpack_on_server() {
   pause
 }
 
+# ---------- 6. quick upload (no build) ----------
+# Files that work once copied, without building or restarting the game:
+#   W  deploy/webshop/src/**: the webshop container serves this folder of the server (volume): live at once
+#   S  static client / site files (swf, xml, pictures, css, js, html) of Source Flash/FlashSV1, Tank.Flash, GameAdmin:
+#      the game image holds a copy (/srv/ddtank) that Tank.Web reads on every request; docker cp puts the file there
+#      and the server folder gets it too, so the next build (menu 3) keeps it
+#   H  helper scripts deploy/*.sh, deploy/docker/*.sh (not start.sh, which is in the image): used the next time they run
+# Not here: Tank.Request (its XML files are rebuilt by the game while it runs: a copy would overwrite them), code,
+# dll, config, language files, start.sh, Dockerfile, docker-compose.yml: those need menu 3.
+# A file is sent when its git hash differs from the same file in the server's folder (the server folder is a git clone).
+quick_class() {  # quick_class path -> W, S, H or nothing
+  local lower="${1,,}"
+  case "$1" in
+    deploy/webshop/src/*) echo W ;;
+    */bin/*|*/obj/*) ;;
+    "Source Flash/FlashSV1/"*|Tank.Flash/*|GameAdmin/*)
+      case "$lower" in
+        *.swf|*.xml|*.png|*.jpg|*.jpeg|*.gif|*.ico|*.bmp|*.css|*.js|*.htm|*.html|*.map|*.mp3) echo S ;;
+      esac ;;
+    deploy/docker/start.sh) ;;
+    deploy/*.sh|deploy/docker/*.sh)
+      [[ "$1" == */*/*/* ]] || echo H ;;
+  esac
+}
+quick_target() {  # path of an S file inside the game container
+  case "$1" in
+    "Source Flash/FlashSV1/"*) printf '/srv/ddtank/flash/%s' "${1#Source Flash/FlashSV1/}" ;;
+    *) printf '/srv/ddtank/%s' "$1" ;;
+  esac
+}
+
+upload_quick() {
+  choose_server || return
+  check_server || { pause; return; }
+  set_kv "$SETTINGS" LAST_SERVER "$S_NAME"
+  local rp stage f c collide changed=() n_w=0 n_s=0 n_h=0 build=()
+  rp="$(remote_path)"
+  stage="$(mktemp -d)"
+  collide="$(git ls-files | tr '[:upper:]' '[:lower:]' | sort | uniq -d)"
+  echo; echo "=== So sanh file tren may nay voi $S_NAME ... ==="
+  # candidates: tracked and new files of the quick classes (names that differ only by case are skipped, as in upload-to-pi.sh)
+  { git ls-files -- deploy "Source Flash/FlashSV1" Tank.Flash GameAdmin
+    git ls-files --others --exclude-standard -- deploy "Source Flash/FlashSV1" Tank.Flash GameAdmin; } | sort -u \
+    | while IFS= read -r f; do
+        [ -f "$f" ] && [ -n "$(quick_class "$f")" ] || continue
+        if [ -n "$collide" ] && grep -qxF "${f,,}" <<<"$collide"; then continue; fi
+        printf '%s\n' "$f"
+      done > "$stage/cand.txt"
+  # hash as git commits it (CRLF -> LF), the same text upload-to-pi.sh sends
+  git -c core.safecrlf=false hash-object --stdin-paths < "$stage/cand.txt" 2>/dev/null | paste -d' ' - "$stage/cand.txt" > "$stage/local.txt"
+  "$PSCP" -P "$S_PORT" -pw "$S_PASS" -q "$stage/cand.txt" "$S_USER@$S_HOST:/tmp/ddtank-quick-cand.txt" \
+    || { echo "!!! Khong gui duoc danh sach file."; rm -rf "$stage"; pause; return; }
+  remote "cd $rp && sed -i 's/\r\$//' /tmp/ddtank-quick-cand.txt && while IFS= read -r p; do [ -f \"\$p\" ] && printf '%s\n' \"\$p\"; done < /tmp/ddtank-quick-cand.txt > /tmp/ddtank-quick-have.txt; git hash-object --stdin-paths < /tmp/ddtank-quick-have.txt | paste -d' ' - /tmp/ddtank-quick-have.txt; rm -f /tmp/ddtank-quick-cand.txt /tmp/ddtank-quick-have.txt" \
+    </dev/null | tr -d '\r' > "$stage/remote.txt"
+  while IFS= read -r f; do changed+=("$f"); done < <(grep -vxF -f "$stage/remote.txt" "$stage/local.txt" | cut -d' ' -f2-)
+
+  # the other files changed since GitHub: they need a build (menu 3); maybe already sent by an earlier upload
+  while IFS= read -r f; do
+    [ -f "$f" ] && [ -z "$(quick_class "$f")" ] || continue
+    case "$f" in mobile/*|deploy/local/*) continue ;; esac
+    build+=("$f")
+  done < <({ git diff --name-only --diff-filter=ACMR "$BASE_COMMIT" 2>/dev/null; git ls-files --others --exclude-standard; } | sort -u)
+
+  echo
+  if [ ${#build[@]} -gt 0 ]; then
+    echo "--- File da sua (so voi GitHub) CAN BUILD, khong upload nhanh duoc - dung muc 3:"
+    printf '    %s\n' "${build[@]}"
+    echo
+  fi
+  if [ ${#changed[@]} -eq 0 ]; then
+    echo "=== Khong co file nao can upload nhanh: $S_NAME da giong may nay ==="
+    rm -rf "$stage"; pause; return
+  fi
+  echo "--- File khac voi server, upload la chay (khong build, khong khoi dong lai game):"
+  for f in "${changed[@]}"; do
+    c="$(quick_class "$f")"
+    case "$c" in
+      W) n_w=$((n_w + 1)); printf '    [webshop]  %s\n' "$f" ;;
+      S) n_s=$((n_s + 1)); printf '    [game web] %s\n' "$f" ;;
+      H) n_h=$((n_h + 1)); printf '    [script]   %s\n' "$f" ;;
+    esac
+    printf '%s|%s|%s\n' "$c" "$f" "$( [ "$c" = S ] && quick_target "$f" )" >> "$stage/list.txt"
+  done
+  echo
+  yes_no "Upload ${#changed[@]} file nay len $S_NAME?" Y || { rm -rf "$stage"; return; }
+
+  mkdir -p "$stage/files"
+  for f in "${changed[@]}"; do
+    mkdir -p "$stage/files/$(dirname "$f")"
+    git cat-file -p "$(git -c core.safecrlf=false hash-object -w --path="$f" -- "$f" 2>/dev/null)" > "$stage/files/$f"
+  done
+  tar -C "$stage/files" -czf "$stage/quick.tgz" .
+  cat > "$stage/quick.sh" <<EOF
+#!/usr/bin/env bash
+cd ${rp} || { echo "Khong thay thu muc ${rp}"; exit 1; }
+tar -m -xzf /tmp/ddtank-quick.tgz && rm -f /tmp/ddtank-quick.tgz
+cd deploy/docker
+GAME="\$(docker compose ps -q game)"; SHOP="\$(docker compose ps -q webshop)"
+cd ../..
+rc=0
+while IFS='|' read -r c f t; do
+  case "\$c" in
+    W) [ -n "\$SHOP" ] && [[ "\$f" == *.php ]] && { docker exec "\$SHOP" php -l "/var/www/html/\${f#deploy/webshop/src/}" | grep -v '^No syntax errors' || echo "  PHP OK: \$f"; } ;;
+    S) if [ -z "\$GAME" ]; then echo "!!! Container game khong chay: \$f chi nam trong thu muc, dung muc 3"; rc=1; continue; fi
+       docker exec -u 0 "\$GAME" mkdir -p "\$(dirname "\$t")" && docker cp "\$f" "\$GAME:\$t" \\
+         && docker exec -u 0 "\$GAME" chown app:app "\$t" && echo "  vao game: \$t" || { echo "!!! Loi chep vao game: \$f"; rc=1; } ;;
+    H) chmod +x "\$f"; echo "  script: \$f" ;;
+  esac
+done < /tmp/ddtank-quick-list.txt
+rm -f /tmp/ddtank-quick-list.txt
+if [ ${n_w} -gt 0 ] && [ -n "\$SHOP" ]; then
+  docker exec -w /var/www/html "\$SHOP" php -r 'require "lib.php"; obtainable_ready();' || echo "!!! Khong lam moi duoc danh sach vat pham webshop"
+  echo "Webshop (cong 16210): HTTP \$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:16210/)"
+fi
+[ ${n_s} -gt 0 ] && echo "Game web (cong 16200): HTTP \$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:16200/)"
+exit \$rc
+EOF
+  echo "=== Dang upload ($(du -h "$stage/quick.tgz" | cut -f1)) ... ==="
+  if "$PSCP" -P "$S_PORT" -pw "$S_PASS" -q "$stage/quick.tgz" "$S_USER@$S_HOST:/tmp/ddtank-quick.tgz" \
+      && "$PSCP" -P "$S_PORT" -pw "$S_PASS" -q "$stage/list.txt" "$S_USER@$S_HOST:/tmp/ddtank-quick-list.txt" \
+      && "$PSCP" -P "$S_PORT" -pw "$S_PASS" -q "$stage/quick.sh" "$S_USER@$S_HOST:/tmp/ddtank-quick.sh" \
+      && remote "sed -i 's/\r\$//' /tmp/ddtank-quick.sh /tmp/ddtank-quick-list.txt; bash /tmp/ddtank-quick.sh; rc=\$?; rm -f /tmp/ddtank-quick.sh; exit \$rc" </dev/null; then
+    echo; echo "=== XONG: da upload ${#changed[@]} file (webshop $n_w, game web $n_s, script $n_h). Tren trinh duyet bam Ctrl+F5. ==="
+  else
+    echo; echo "!!! Upload chua xong - xem cac dong tren."
+  fi
+  rm -rf "$stage"
+  pause
+}
+
 # ---------- main menu ----------
 load_conf
 while true; do
@@ -511,6 +642,7 @@ while true; do
   echo "  3. Build va upload len server, chay dich vu"
   echo "  4. Sua mat khau DB (ddtank) - khi Fighting bao login failed"
   echo "  5. Giai nen resource-cache tu GitHub len server (neu chua co)"
+  echo "  6. Upload nhanh file khong can build (webshop, swf/xml/anh/css/js, script)"
   echo "  0. Thoat (server van chay)"
   echo
   read -r -p "Chon: " choice || { echo; echo "Khong doc duoc lua chon (stdin da dong). Thoat menu."; exit 0; }
@@ -521,6 +653,7 @@ while true; do
     3) upload ;;
     4) fix_db_password ;;
     5) unpack_on_server ;;
+    6) upload_quick ;;
     0) echo "Thoat menu. Cac server van tiep tuc chay."; exit 0 ;;
   esac
 done
