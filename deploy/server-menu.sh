@@ -462,6 +462,20 @@ upload() {
   check_server || { pause; return; }
   set_kv "$SETTINGS" LAST_SERVER "$S_NAME"
   echo
+  echo "Kieu build (dang chon: $(build_mode_name "$BUILD_MODE")):"
+  echo "  1. Build thuong - chi build service co ma thay doi"
+  echo "  2. Build full   - build lai tat ca dll cua moi service"
+  local def=1 m
+  [ "$BUILD_MODE" = all ] && def=2
+  read -r -p "Chon [Enter = $def]: " m || return
+  m="${m//[$'\r' ]/}"; m="${m:-$def}"
+  case "$m" in
+    1) BUILD_MODE=changed ;;
+    2) BUILD_MODE=all ;;
+    *) echo "Lua chon khong hop le."; pause; return ;;
+  esac
+  set_kv "$SETTINGS" BUILD_MODE "$BUILD_MODE"
+  echo
   echo "=== Build ($(rid_name "$BUILD_RID"), $(build_mode_name "$BUILD_MODE")) va upload len $S_NAME, link game http://${GAME_DOMAIN}:${GAME_PORT} ==="
   if PI_HOST="$S_HOST" PI_PORT="$S_PORT" PI_USER="$S_USER" PI_PASS="$S_PASS" PI_DIR="$S_DIR" PI_RID="$BUILD_RID" BUILD_MODE="$BUILD_MODE" \
       DDTANK_PUBLIC_URL="http://${GAME_DOMAIN}:${GAME_PORT}" bash deploy/upload-to-pi.sh; then
@@ -639,7 +653,7 @@ while true; do
   echo "============================================================"
   echo "  1. Doi domain (link) server"
   echo "  2. Chon loai may va che do build"
-  echo "  3. Build va upload len server, chay dich vu"
+  echo "  3. Build (thuong hoac full) va upload len server, chay dich vu"
   echo "  4. Sua mat khau DB (ddtank) - khi Fighting bao login failed"
   echo "  5. Giai nen resource-cache tu GitHub len server (neu chua co)"
   echo "  6. Upload nhanh file khong can build (webshop, swf/xml/anh/css/js, script)"

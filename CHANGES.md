@@ -37,6 +37,14 @@ claimed, new ones are added in the database.
 
 The webshop GM page's **Nhiệm vụ** tab edits item rewards for existing quests and creates new quests by copying the
 conditions of a compatible existing quest template. Saved changes reload the quest cache through the center server.
+A reward list can hold male and female items together: the game shows and gives each character only the items of
+its gender (and the items for both). Items ticked **Chọn lựa** are a choice: the player takes one of them.
+
+The quest, quest-template and dungeon lists of the GM page have a filter box next to them: type part of a name or
+an ID (accents and case ignored) and the list keeps only the matching entries.
+
+The webshop offers all 23 **badges (Huy hiệu)**. The client has pictures for every one, but in this game's data only
+the recruit badge drops, so the webshop showed just that one.
 
 **GM dungeon drops** (webshop GM page, **Rớt đồ phó bản**, table `Project_Player34.Webshop_Dungeon_Drop`): selected items
 replace the default dungeon item drops, per dungeon and difficulty. Each card flip rolls the configured chances and
@@ -155,6 +163,11 @@ The original GameAdmin site (WebForms) runs again on .NET 8 (`GameAdmin.Web`), w
   page saves dungeon drops) had no cache header, so browsers kept old lists. They are now revalidated on every
   load, and the drop list in the dungeon room re-reads `LoadPVEItems.xml` (at most every 10 s) when it is shown or
   the dungeon / difficulty changes, so GM changes show without reloading the game (`MapManager.refreshDungeonDrops`).
+- **"Chưa làm mới được resource QuestList.xml":** after saving quest rewards or dungeon drops, the webshop asks
+  Tank.Web to rebuild `QuestList.xml` / `LoadPVEItems.xml`, but those requests are only accepted from the admin
+  addresses (`AdminIP`, which was `127.0.0.1`). The webshop runs in its own Docker container, so it was refused
+  ("IP is not valid!"). `AdminIP` now also takes host names, resolved on each check since Docker can change the
+  container's address, and is `127.0.0.1|webshop`.
 
 ### Database and hosting
 
@@ -162,6 +175,13 @@ The original GameAdmin site (WebForms) runs again on .NET 8 (`GameAdmin.Web`), w
   procedures were translated to MariaDB (see [Database](README.md#database)).
 - **Old code, newer database:** some stored procedures in the original database expected different
   parameters than this code sends. They were patched before the translation to MariaDB.
+- **Server menu (`quan_ly_server.cmd`):** item 3 asks each time for a normal build (only the services whose code
+  changed) or a full build (every service's dll). Item 6 uploads, with no build and no restart, the files that
+  work as soon as they are copied: the webshop, the client's and site's static files (swf, xml, pictures, css, js,
+  html of `Source Flash/FlashSV1`, `Tank.Flash`, `GameAdmin`, also copied into the running game container) and the
+  helper scripts. It compares each file with the server's copy, so it also sends files that item 3 skipped because
+  they were already on GitHub. It lists the changed files that still need item 3, and never sends `Tank.Request`,
+  whose XML files the game rewrites while it runs.
 - **Linux and the browser:** every server runs on .NET 8 on Linux. Tank.Web serves the site, the client's
   HTTP API and the art files, and passes the game socket through a WebSocket, because Ruffle cannot open raw
   TCP sockets.

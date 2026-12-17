@@ -77,7 +77,11 @@ Tất cả server .NET 8 chạy chung container `game` (`deploy/docker/start.sh`
   `rebuild_items`, `item_stats`, `notices`, `notice_save`, `notice_delete`, `player`, `sendmail`,
   `quest_list`, `quest_get`, `quest_save_rewards`, `quest_create`, `drop_add`, `sendmoney`.
 - `lib.php`: cấu hình từ biến môi trường (`cfg()`), tạo bảng `Webshop_*`, gửi đồ bằng `SendMailByAdmin` qua `admin_rpc()`,
-  danh sách vật phẩm hợp lệ (`Webshop_Obtainable`, nguồn trong `ITEM_SOURCES`).
+  danh sách vật phẩm hợp lệ (`Webshop_Obtainable`, nguồn trong `ITEM_SOURCES`; đổi `ITEM_SOURCES` là danh sách tự dựng lại
+  ở lần gọi sau nhờ `obtainable_version()`). Huy hiệu (CategoryID 40) được thêm thẳng vào `ITEM_SOURCES` vì chỉ 1/23 có nguồn rơi.
+  Thẻ `<link>`/`<script>` trong `page_head`/`page_foot` có `style.css?v=N`, `app.js?v=N`: **tăng N** mỗi khi sửa 2 file đó.
+- `app.js`: hàm chung `el`, `api`, `say`, `itemBrowser`, `filterSelect(input, select)` (ô lọc cho combobox, bỏ dấu; đổ lại
+  option thì đặt `select.all = null`). Ô lọc dùng ở tab `quest` (`qExisting`, `qTemplate`) và `drop` (`dPve`), CSS `.filterPick`.
 - `GameAdmin.Web/AdminMethods.cs`: backend RPC — `GetGameOptions`/`SetGameOption` (bool), `GetGameRates`/`SetGameRate`
   (số nguyên, mỗi key có khoảng min/max/mặc định trong từ điển `GameRates`), `SendMailByAdmin`, thông báo...
 - File PHP được mount thẳng vào container (`../webshop/src:/var/www/html:ro`): upload là có hiệu lực, không cần build image.
@@ -100,6 +104,11 @@ Tất cả server .NET 8 chạy chung container `game` (`deploy/docker/start.sh`
 ### G. Hệ thống khác trong Game.Server
 - Túi đồ, cường hóa, tăng bậc, dát vàng, thẻ: `Game.Server/Packets/Client/*Handler.cs`.
 - Nhiệm vụ: `Game.Server/Quests/`; dữ liệu nhiệm vụ client `QuestList.xml` (webshop tạo lại sau khi sửa ở tab Nhiệm vụ).
+  Phát thưởng: `QuestInventory.Finish()`. Vật phẩm thưởng (`Quest_Goods`) lọc theo `NeedSex` của vật phẩm (server và client
+  `QuestRewardView.as`/`TaskMainFrame.as`) → 1 danh sách chứa cả đồ nam lẫn nữ, mỗi giới chỉ nhận đồ của mình. `IsSelect` = chọn
+  1 món trong các món có cờ. Công/Thủ/Nhanh/May mắn = `AttackCompose`... (chỉ số hợp thành cộng thêm, không phải chỉ số gốc).
+  Lỗi đã biết, chủ server bảo **không sửa**: `IsBind` bị bỏ qua (luôn `IsBinds = true`), `IsCount` không nhân số lượng
+  (vòng lặp chia xấp dùng `award.RewardItemCount` thay vì `tempCount`).
 - Kịch bản AI phó bản/boss: `Game.Server/GameServerScript/AI/`.
 
 ## 4. Mã gói tin — kiểm tra trùng trước khi thêm
@@ -116,6 +125,11 @@ Gói tin client ↔ game dùng chung không gian mã 1 byte. Trước khi thêm 
 - `/flash` và `/Request` gửi `Cache-Control: no-cache` (trình duyệt hỏi lại, file không đổi chỉ nhận 304).
 - `/Request` = thư mục `Tank.Request/` (`Web.RequestRoot`); `StaticsMgr.CurrentPath` trỏ cùng chỗ, các `.ashx` ghi XML vào đây.
 - Các `.ashx` tạo XML chỉ chạy với IP trong danh sách AdminIP (`csFunction.ValidAdminIP`, danh sách trống = cho tất cả).
+  `AdminIP` ở `Tank.Web/App.config` = `127.0.0.1|webshop`: mục là IP hoặc **tên máy** (phân giải mỗi lần kiểm tra, vì Docker có
+  thể đổi IP container webshop). Webshop gọi sang `http://game:16200/Request/*.ashx` từ IP 172.x của mạng Docker;
+  thiếu `webshop` thì trang GM báo "Chưa làm mới được resource ... quyền IP quản trị" (game trả "IP is not valid!").
+- Các XML trong `Tank.Request/` trên container (bảng xếp hạng `CelebBy*`, `LoadPVEItems.xml`, `QuestList.xml`...) do game
+  ghi lại khi chạy → **không chép đè** từ repo lên container đang chạy.
 
 ## 6. Client Flash dưới Ruffle — lưu ý khi sửa
 
@@ -137,11 +151,24 @@ Gói tin client ↔ game dùng chung không gian mã 1 byte. Trước khi thêm 
   `Tank.Web`), hoặc cả solution `DDTank.Server.Linux.sln`. Máy PC không có PHP để kiểm tra cú pháp webshop.
 - Deploy lên Pi: **người dùng tự chạy** `quan_ly_server.cmd` → mục 3 (build trên PC, upload, Pi chạy
   `docker compose up -d --build`). Server đích lưu trong `deploy/local/servers.txt` (không lên git; máy mới chọn N để thêm).
+  **Không tự chạy build/deploy** (`upload-to-pi.sh`, mục 3): chỉ sửa code, chủ server tự build (khởi động lại game, người chơi
+  bị ngắt). Script menu: `deploy/server-menu.sh`.
+  - Mục 3 hỏi kiểu build mỗi lần: thường (`BUILD_MODE=changed`, chỉ service có mã đổi, theo dấu vân tay trong
+    `deploy/local/build-cache/<rid>/*.sha256`) hoặc full (`all`). Chỉ gửi file **khác so với GitHub** (`git diff` từ merge-base
+    với upstream): file đã push mà chưa upload (vd. `2.png` client) sẽ không được gửi → dùng mục 6.
+  - Mục 6 (`upload_quick`): so git hash từng file với thư mục trên server (là bản git clone), gửi file khác, không build/không
+    khởi động lại. Nhóm `W` webshop `deploy/webshop/src` (mount thẳng), `S` file tĩnh swf/xml/ảnh/css/js/html của
+    `Source Flash/FlashSV1` → `/srv/ddtank/flash`, `Tank.Flash`, `GameAdmin` (ghi cả vào thư mục và `docker cp` vào container
+    game đang chạy), `H` script `deploy/*.sh`, `deploy/docker/*.sh` (trừ `start.sh`, nằm trong image). Liệt kê file đổi còn cần
+    mục 3. `Tank.Request` bị loại (xem mục 5).
+  - Lệnh `plink` đọc stdin: trong menu, lệnh `remote` chạy giữa các câu hỏi phải có `</dev/null`, nếu không nó nuốt câu trả lời.
 - Sửa ActionScript: phải chạy `deploy/patch-client.sh` (biến `FFDEC`); danh sách class được patch nằm trong script.
   Trên PC này đã có sẵn (ngoài repo): Java portable `D:\Gunny4.1 linux\tools\jdk-21.0.13.1+2-jre` và FFDec 26.6.0
   `D:\Gunny4.1 linux\tools\ffdec\ffdec.jar`. Chạy trong Git Bash:
   `PATH="/d/Gunny4.1 linux/tools/jdk-21.0.13.1+2-jre/bin:$PATH" FFDEC="D:/Gunny4.1 linux/tools/ffdec/ffdec.jar" bash deploy/patch-client.sh`
   (~3 phút, ghi đè `Source Flash/FlashSV1/2.png` và `1.png`). Kiểm tra lại bằng
   `java -jar ffdec.jar -selectclass <class> -export script <thư mục> "Source Flash/FlashSV1/2.png"`.
-- Git: remote `github` = repo của chủ server (push vào đây), `origin` = repo gốc upstream. Máy PC này chưa cấu hình
-  `user.name/email`: commit bằng `git -c user.name=... -c user.email=...`, không sửa config.
+- Git: push vào upstream của nhánh `main` (`git rev-parse --abbrev-ref @{u}`): repo của chủ server `trunghau0311/DDTank41-Linux`.
+  Tên remote khác nhau giữa các máy (máy này: `origin`; máy khác có thể là `github`, với `origin` = repo gốc upstream).
+  Một nhánh `main` dùng chung 2 máy (`dong_bo_github.cmd`). Máy chưa cấu hình `user.name/email`: commit bằng
+  `git -c user.name=trunghau0311 -c user.email=trunghau0311@users.noreply.github.com`, không sửa config.
