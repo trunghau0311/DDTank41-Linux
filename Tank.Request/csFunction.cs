@@ -30,11 +30,42 @@ namespace Tank.Request
             }
         }
 
+        /// <summary>AdminIP: addresses or host names separated by |. A host name (e.g. "webshop", the webshop
+        /// container in Docker) is resolved on each check, as Docker can give that container another address.</summary>
         public static bool ValidAdminIP(string ip)
         {
             string ips = GetAdminIP;
-            if (string.IsNullOrEmpty(ips) || ips.Split('|').Contains(ip))
+            if (string.IsNullOrEmpty(ips))
                 return true;
+            System.Net.IPAddress caller = null;
+            if (System.Net.IPAddress.TryParse(ip, out System.Net.IPAddress parsed))
+                caller = parsed.IsIPv4MappedToIPv6 ? parsed.MapToIPv4() : parsed;
+            foreach (string raw in ips.Split('|'))
+            {
+                string entry = raw.Trim();
+                if (entry.Length == 0)
+                    continue;  // never resolve "": that gives this machine's own addresses
+                if (entry == ip)
+                    return true;
+                if (caller == null)
+                    continue;
+                if (System.Net.IPAddress.TryParse(entry, out System.Net.IPAddress allowed))
+                {
+                    if (allowed.Equals(caller))
+                        return true;
+                    continue;
+                }
+                try
+                {
+                    if (System.Net.Dns.GetHostAddresses(entry)
+                        .Any(a => (a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a).Equals(caller)))
+                        return true;
+                }
+                catch (System.Net.Sockets.SocketException)
+                {
+                    // the name does not exist here (e.g. "webshop" outside Docker): not this caller
+                }
+            }
             return false;
         }
 
