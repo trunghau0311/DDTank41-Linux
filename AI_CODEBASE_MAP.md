@@ -63,6 +63,13 @@ Tất cả server .NET 8 chạy chung container `game` (`deploy/docker/start.sh`
   theo `PVEGame.m_cardDeal` (đổi sau `SendShowCards`), lá `index` nhận món `index` của thứ tự đó (lặp lại nếu < 21 món), rồi
   tung tỉ lệ của món. ≥ 21 món thì không lá nào trùng. Danh sách món chỉ nằm trong DB (tab GM `drop`), code không giữ ID món.
   Mỗi người lật 2 lá sau mỗi ải thắng còn ải sau, và 2 lá khi phá đảo (`CanTakeOut`); lá còn lại chỉ để xem.
+- Vũ khí biến hình khi cường hóa: bảng `Project_Game34.Item_Strengthen_Goods` (`Level`, `CurrentEquip` → `GainEquip`,
+  `OrginEquip`), vd. 7196 +12 → 71962. Bảng thiếu nhiều vũ khí, nhưng bản biến hình luôn có ID = ID gốc × 10 + 1..4 và
+  trùng tên (vd. 7217 → 72172). Chỉ vũ khí (loại 7) có bản biến hình. Khi xếp hạng hoặc phát đồ +0 thì bỏ các bản này, chỉ
+  dùng bản gốc; đồ +12 thì dùng bản +12 (`GainEquip` ở `Level` 12, nếu không có thì ID gốc × 10 + 2).
+- Điều kiện nhiệm vụ loại 5 (`GameFightByRoomCondition`, "Tham gia N trận"): `Para1` 0 trận xếp hạng (Match), 1 phòng tự do,
+  2 thám hiểm, 4 phó bản, -1 mọi trận; `Para2` = số trận. Loại 6 tương tự nhưng phải thắng. ID nhiệm vụ mới phải trong 1–1600
+  (bitset `QuestSite`), webshop cấp từ 1600 trở xuống. `QuestList.xml` trong `Tank.Request` nén zlib (`gzuncompress`).
   Độ khó: 0 Dễ, 1 Thường, 2 Khó, 3 Anh hùng, 4 Sử thi, -1 mọi độ khó.
 - Danh sách đồ hiện trong phòng phó bản: client đọc `LoadPVEItems.xml` lúc vào game
   (`Source Flash/src/ddt/loader/StartupResourceLoader.as`), và đọc lại (tối đa 10 giây/lần) mỗi khi khung thông tin phòng
