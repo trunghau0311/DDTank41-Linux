@@ -95,6 +95,59 @@ difficulty folded until clicked, with checkboxes (per item, difficulty, dungeon 
 - **Holes 5 and 6 go to level 5** with Mũi khoan cấp 5 (the client stopped at level 4).
 - **Selling:** valuable equipment (+7 and higher) can be sold. The game still asks for confirmation.
 
+## Game data on the LanCongTy server (not in this repository)
+
+These are database changes made on the LanCongTy test server (December 2026), through the webshop GM page or
+directly in MariaDB. They are **not** in the repository's database files: a fresh install does not have them. They
+are listed here so the server's state can be rebuilt or checked.
+
+**How equipment is ranked.** For each type (hat, glasses, hair, eyes, clothes, face decoration, bracelet, ring,
+suit, necklace, wings, chat bubble, off-hand) the items are grouped by attack + defence + agility + luck. The highest
+total is Top 1, the next Top 2, and so on; every item with that total is in the group. Weapons are ranked by damage,
+then by that total. Weapon strengthen forms (the same weapon at +10/+12/+15) are left out, and
+Legend - Stroublemaker (damage 310 but a stat total of only 520) is left out of the weapon ranking.
+
+**Dungeon drops** (100%, every difficulty, one item per card):
+
+| Dungeon | Drops |
+|---|---|
+| Huyệt Ma Kiến | Nước kinh nghiệm siêu cấp ×50, Mũi khoan cấp 1–5 ×999, Đá tăng bậc ×999, Linh Lộ Đơn ×500, Cỏ Thiên Diệp ×500, Đá năng lượng-Cao ×999, Tinh hoa vinh dự ×999, Code Gà Hành ×1 |
+| Giải cứu gà con | all 29 S gems Lv5 |
+| Lâu đài Gà, Bộ lạc Tà thần | Top 3 equipment |
+| Pháo đài hắc ám, Đại chiến rồng | Top 2 equipment |
+| Đấu trường gà, Vòng xoáy thời gian | Top 1 equipment |
+| Đấu Trường Dũng Sĩ | Easy: the 82 dungeon card boxes ×9999; Normal: Nước tu luyện cấp 4 ×9999 |
+
+Each equipment list holds, per type, one male and one female item, or two items with different names when the type
+has no male/female items (only one when the group has only one). Weapons are the base form at +0: Băng Vương Côn
+(Top 1), Cá Chép - Đội Vô Địch (Top 2), Thánh Kiếm Theia (Top 3). Every equipment list has 21 or more items, so a
+21-card board shows 21 different items.
+
+**New-player quests "Tân thủ chiến đấu 1–10"** (IDs 1591 down to 1582, levels 1–70). A chain: each quest needs one
+battle of any kind and opens the next, so ten battles give a full Top 4 set (Top 3 for eyes, and for male face
+decorations, which have no Top 4 item). Where a type has more than one item, the first two by ID (per gender) are a
+choice of one. Items that can be strengthened come at +12, weapons in their +12 form; items that can be composed come
+with 50 in each compose stat.
+
+| Quest | Reward |
+|---|---|
+| 1 | Weapon, choose: LEGEND-MAKEUP or LEGEND-Rìu Thần (+12 form) |
+| 2 | Off-hand, choose: Sách ma pháp or WOW-Khiên Chống Dịch |
+| 3 | Clothes, choose |
+| 4 | Hat, choose |
+| 5 | Glasses, choose |
+| 6 | Hair, choose |
+| 7 | Eyes, choose |
+| 8 | Face decoration, choose |
+| 9 | Vòng Tay 13 Tuổi +9 ×2, Nhẫn 13 Tuổi +9 ×2, Dây Chuyền 10 Tuổi |
+| 10 | Suit, choose: Vệ Thần Băng Giá or Nữ Hoàng Băng Giá; Cánh Huyền Diệu; Bong Bóng 10 Tuổi |
+
+**Dũng Sĩ Chiến Đấu 1–6** (quests 5004–5009) had extra rewards added by mistake; they are back to their original
+rewards (Cỏ Thiên Diệp, Đá Manh Hóa, Tinh hoa vinh dự).
+
+**Accounts.** All test accounts and characters were deleted on 17 December 2026; a backup taken just before is on the
+server as `~/backup-truoc-xoa-tai-khoan-20261217-143339.sql.gz`.
+
 ## Admin site
 
 The original GameAdmin site (WebForms) runs again on .NET 8 (`GameAdmin.Web`), with these additions:
