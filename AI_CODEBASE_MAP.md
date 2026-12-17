@@ -69,7 +69,8 @@ Tất cả server .NET 8 chạy chung container `game` (`deploy/docker/start.sh`
   dùng bản gốc; đồ +12 thì dùng bản +12 (`GainEquip` ở `Level` 12, nếu không có thì ID gốc × 10 + 2).
 - Điều kiện nhiệm vụ loại 5 (`GameFightByRoomCondition`, "Tham gia N trận"): `Para1` 0 trận xếp hạng (Match), 1 phòng tự do,
   2 thám hiểm, 4 phó bản, -1 mọi trận; `Para2` = số trận. Loại 6 tương tự nhưng phải thắng. ID nhiệm vụ mới phải trong 1–1600
-  (bitset `QuestSite`), webshop cấp từ 1600 trở xuống. `QuestList.xml` trong `Tank.Request` nén zlib (`gzuncompress`).
+  (bitset `QuestSite`), webshop cấp từ 1600 trở xuống. Cột `Quest.QuestID` là nhóm hiển thị trong client
+  (`QuestBubbleMode.as`): 0 [chính], 1 [phụ], 2 hằng ngày, 3 [Sự kiện], 4 VIP. `QuestList.xml` trong `Tank.Request` nén zlib (`gzuncompress`).
   Độ khó: 0 Dễ, 1 Thường, 2 Khó, 3 Anh hùng, 4 Sử thi, -1 mọi độ khó.
 - Danh sách đồ hiện trong phòng phó bản: client đọc `LoadPVEItems.xml` lúc vào game
   (`Source Flash/src/ddt/loader/StartupResourceLoader.as`), và đọc lại (tối đa 10 giây/lần) mỗi khi khung thông tin phòng
