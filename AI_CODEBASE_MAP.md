@@ -59,7 +59,10 @@ Tất cả server .NET 8 chạy chung container `game` (`deploy/docker/start.sh`
 - Luồng giữa các ải: hết ải → `PVEGame.GameOver()` đặt `Ready = false` → lật thẻ → trạng thái `SessionPrepared` chờ
   `IsAllReady()` → chủ phòng gửi gói **82** (`GameUserStartHandler` → `MissionStart`) hoặc người chơi gửi GAME_CMD **116**
   (`Game.Logic/Cmd/MissionPrepareCommand.cs`). Kẹt "0/1 ready" = gói 82/116 không tới được game.
-- Đồ rớt GM: `DungeonDropMgr.cs` (thay hẳn đồ rớt gốc khi có cấu hình; mỗi lần lật thẻ tối đa 1 món).
+- Đồ rớt GM: `DungeonDropMgr.cs` (thay hẳn đồ rớt gốc khi có cấu hình). Chia như bộ bài: mỗi bàn 21 lá xáo danh sách
+  theo `PVEGame.m_cardDeal` (đổi sau `SendShowCards`), lá `index` nhận món `index` của thứ tự đó (lặp lại nếu < 21 món), rồi
+  tung tỉ lệ của món. ≥ 21 món thì không lá nào trùng. Danh sách món chỉ nằm trong DB (tab GM `drop`), code không giữ ID món.
+  Mỗi người lật 2 lá sau mỗi ải thắng còn ải sau, và 2 lá khi phá đảo (`CanTakeOut`); lá còn lại chỉ để xem.
   Độ khó: 0 Dễ, 1 Thường, 2 Khó, 3 Anh hùng, 4 Sử thi, -1 mọi độ khó.
 - Danh sách đồ hiện trong phòng phó bản: client đọc `LoadPVEItems.xml` lúc vào game
   (`Source Flash/src/ddt/loader/StartupResourceLoader.as`), và đọc lại (tối đa 10 giây/lần) mỗi khi khung thông tin phòng
@@ -81,7 +84,9 @@ Tất cả server .NET 8 chạy chung container `game` (`deploy/docker/start.sh`
   ở lần gọi sau nhờ `obtainable_version()`). Huy hiệu (CategoryID 40) được thêm thẳng vào `ITEM_SOURCES` vì chỉ 1/23 có nguồn rơi.
   Thẻ `<link>`/`<script>` trong `page_head`/`page_foot` có `style.css?v=N`, `app.js?v=N`: **tăng N** mỗi khi sửa 2 file đó.
 - `app.js`: hàm chung `el`, `api`, `say`, `itemBrowser`, `filterSelect(input, select)` (ô lọc cho combobox, bỏ dấu; đổ lại
-  option thì đặt `select.all = null`). Ô lọc dùng ở tab `quest` (`qExisting`, `qTemplate`) và `drop` (`dPve`), CSS `.filterPick`.
+  option thì đặt `select.all = null`). Ô lọc dùng ở tab `quest` (`qExisting`, `qTemplate`, `qCopyFrom`) và `drop` (`dPve`), CSS `.filterPick`.
+- Tab `quest`: "Chép thưởng từ nhiệm vụ khác" (`qCopyFrom`, `questCopyRewards`) chỉ gọi `quest_get` của nhiệm vụ nguồn và đổ
+  vào bảng thưởng đang sửa hoặc bảng nhiệm vụ mới; chưa ghi gì cho tới khi bấm lưu/tạo.
 - `GameAdmin.Web/AdminMethods.cs`: backend RPC — `GetGameOptions`/`SetGameOption` (bool), `GetGameRates`/`SetGameRate`
   (số nguyên, mỗi key có khoảng min/max/mặc định trong từ điển `GameRates`), `SendMailByAdmin`, thông báo...
 - File PHP được mount thẳng vào container (`../webshop/src:/var/www/html:ro`): upload là có hiệu lực, không cần build image.
@@ -161,6 +166,7 @@ Gói tin client ↔ game dùng chung không gian mã 1 byte. Trước khi thêm 
     `Source Flash/FlashSV1` → `/srv/ddtank/flash`, `Tank.Flash`, `GameAdmin` (ghi cả vào thư mục và `docker cp` vào container
     game đang chạy), `H` script `deploy/*.sh`, `deploy/docker/*.sh` (trừ `start.sh`, nằm trong image). Liệt kê file đổi còn cần
     mục 3. `Tank.Request` bị loại (xem mục 5).
+    Mốc GitHub tính lại mỗi lần chạy mục 6 (menu có thể mở từ trước khi push); file `.md` không liệt kê vào "cần build".
   - `upload-to-pi.sh`: chuyển bản build vào `build-cache/<rid>/prebuilt/` bằng `move_dir` (thử lại `mv`, rồi `cp -a`;
     Windows không đổi tên được thư mục có file đang mở), `MSBUILDDISABLENODEREUSE=1` + `-nodeReuse:false
     -p:UseSharedCompilation=false` để không còn tiến trình MSBuild/VBCSCompiler giữ file. Service thiếu trong `prebuilt/`

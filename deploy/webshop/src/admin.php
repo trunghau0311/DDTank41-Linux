@@ -494,6 +494,14 @@ if (dropList) {
     <button type="button" id="qSaveRewards">Lưu vật phẩm thưởng</button>
     <button type="button" class="link" id="qUseExisting">Chọn vật phẩm cho nhiệm vụ đang sửa</button>
     <p class="msg" id="qExistingMsg" hidden></p>
+    <h3>Chép thưởng từ nhiệm vụ khác</h3>
+    <p class="hint">Lấy toàn bộ vật phẩm thưởng của nhiệm vụ nguồn, thay vào bảng đã chọn. Chưa lưu gì cả: xem lại rồi bấm "Lưu vật phẩm thưởng" (hoặc "Tạo nhiệm vụ").</p>
+    <label>Nhiệm vụ nguồn
+        <span class="filterPick"><input id="qCopyFilter" type="search" placeholder="Lọc theo tên hoặc ID..." autocomplete="off">
+        <select id="qCopyFrom"><option value="">Đang tải...</option></select></span>
+    </label>
+    <button type="button" id="qCopyToExisting">Chép vào nhiệm vụ đang sửa</button>
+    <button type="button" class="link" id="qCopyToNew">Chép vào nhiệm vụ mới (bên dưới)</button>
 </div>
 
 <div class="box">
@@ -633,6 +641,25 @@ qExisting.onchange = function () { loadQuest(this.value); };
 qTemplate.onchange = function () { loadTemplate(this.value); };
 filterSelect(document.getElementById("qExistingFilter"), qExisting);
 filterSelect(document.getElementById("qTemplateFilter"), qTemplate);
+var qCopyFrom = document.getElementById("qCopyFrom");
+filterSelect(document.getElementById("qCopyFilter"), qCopyFrom);
+function questCopyRewards(table, msg) {
+    var sourceId = +qCopyFrom.value;
+    if (!sourceId) { say(qExistingMsg, "Chọn nhiệm vụ nguồn.", false); return; }
+    api("quest_get", { id: sourceId }, true).then(function (r) {
+        if (r.error) { say(qExistingMsg, r.error, false); return; }
+        if (!r.rewards.length) { say(qExistingMsg, "Nhiệm vụ #" + sourceId + " không có vật phẩm thưởng để chép.", false); return; }
+        table.innerHTML = "";
+        r.rewards.forEach(function (reward) { questAddItem(table, reward); });
+        say(msg, "Đã chép " + r.rewards.length + " vật phẩm từ nhiệm vụ #" + sourceId + ". Kiểm tra rồi bấm lưu.", true);
+    });
+}
+document.getElementById("qCopyToExisting").onclick = function () {
+    if (!selectedQuestId) { say(qExistingMsg, "Chọn nhiệm vụ cần chỉnh sửa.", false); return; }
+    if (+qCopyFrom.value === selectedQuestId) { say(qExistingMsg, "Nhiệm vụ nguồn trùng với nhiệm vụ đang sửa.", false); return; }
+    questCopyRewards(qExistingItems, qExistingMsg);
+};
+document.getElementById("qCopyToNew").onclick = function () { questCopyRewards(qNewItems, qNewMsg); };
 document.getElementById("qSaveRewards").onclick = function () {
     var button = this, items = questReadItems(qExistingItems);
     if (!selectedQuestId) { say(qExistingMsg, "Chọn nhiệm vụ cần chỉnh sửa.", false); return; }
@@ -673,15 +700,19 @@ function loadQuestList(selectNewId) {
     var previousTemplateId = qTemplate.value;
     api("quest_list", {}, true).then(function (r) {
         if (r.error) { say(qExistingMsg, r.error, false); return; }
-        qExisting.innerHTML = ""; qTemplate.innerHTML = "";
-        qExisting.all = qTemplate.all = null;  // new list: the filters start again from it
+        var previousCopyId = qCopyFrom.value;
+        qExisting.innerHTML = ""; qTemplate.innerHTML = ""; qCopyFrom.innerHTML = "";
+        qExisting.all = qTemplate.all = qCopyFrom.all = null;  // new list: the filters start again from it
         document.getElementById("qExistingFilter").value = document.getElementById("qTemplateFilter").value = "";
+        document.getElementById("qCopyFilter").value = "";
         r.quests.forEach(function (quest) {
             var option = document.createElement("option");
             option.value = quest.ID;
             option.textContent = "#" + quest.ID + " " + quest.Title + " (cấp " + quest.NeedMinLevel + "–" + quest.NeedMaxLevel + ")";
             qExisting.appendChild(option);
+            qCopyFrom.appendChild(option.cloneNode(true));
         });
+        if (previousCopyId) qCopyFrom.value = previousCopyId;
         r.templates.forEach(function (quest) {
             var option = document.createElement("option");
             option.value = quest.ID;

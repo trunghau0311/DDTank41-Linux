@@ -46,6 +46,9 @@ namespace Game.Logic
 
         private PveInfo m_info;
 
+        // GM dungeon drops: the order the items are dealt to the cards of this board (see DungeonDropMgr.TryRollCard)
+        private int m_cardDeal = System.Random.Shared.Next();
+
         private string m_IsBossType;
 
         private List<int> m_mapHistoryIds;
@@ -1939,7 +1942,7 @@ namespace Game.Logic
                 count = 0;
                 if (HasCustomDungeonDropOverride && m_info != null)
                 {
-                    if (DungeonDropMgr.TryRollCard(m_info.ID, m_hardLevel, out ItemInfo customDrop) && customDrop != null)
+                    if (DungeonDropMgr.TryRollCard(m_info.ID, m_hardLevel, num6, m_cardDeal, out ItemInfo customDrop) && customDrop != null)
                     {
                         templateID = customDrop.TemplateID;
                         count = customDrop.Count;
@@ -1962,6 +1965,7 @@ namespace Game.Logic
                 pkg.WriteInt(count);
             }
             SendToAll(pkg);
+            m_cardDeal = base.Random.Next();  // the board is over: the next one deals the items in another order
         }
 
         public void SendUpdateUiData()
@@ -2237,7 +2241,7 @@ namespace Game.Logic
             ItemInfo customDrop = null;
             bool useCustomDrops = base.RoomType == eRoomType.Dungeon
                 && m_info != null
-                && DungeonDropMgr.TryRollCard(m_info.ID, m_hardLevel, out customDrop);
+                && DungeonDropMgr.TryRollCard(m_info.ID, m_hardLevel, index, m_cardDeal, out customDrop);
             if (useCustomDrops)
             {
                 if (customDrop != null)

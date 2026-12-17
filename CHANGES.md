@@ -43,6 +43,14 @@ its gender (and the items for both). Items ticked **Chọn lựa** are a choice:
 The quest, quest-template and dungeon lists of the GM page have a filter box next to them: type part of a name or
 an ID (accents and case ignored) and the list keeps only the matching entries.
 
+GM dungeon drops are dealt like a deck: each board shuffles the configured items and gives each of its 21 cards a
+different one, so with 21 or more items no item is on two cards (with fewer, the list repeats). A card awards its
+item with the item's configured chance.
+
+**Chép thưởng từ nhiệm vụ khác** copies every reward item of one quest (with its count, days, strengthen and compose
+stats, and ticks) into the quest being edited or into the new quest. Nothing is saved until you press the save or
+create button.
+
 The webshop offers all 23 **badges (Huy hiệu)**. The client has pictures for every one, but in this game's data only
 the recruit badge drops, so the webshop showed just that one.
 
@@ -182,6 +190,8 @@ The original GameAdmin site (WebForms) runs again on .NET 8 (`GameAdmin.Web`), w
   helper scripts. It compares each file with the server's copy, so it also sends files that item 3 skipped because
   they were already on GitHub. It lists the changed files that still need item 3, and never sends `Tank.Request`,
   whose XML files the game rewrites while it runs.
+  Item 6 now compares with GitHub as it is when the item runs (a menu left open across a push listed pushed files as
+  still needing a build) and leaves documentation (`.md`) out of that list.
 - **Build stopped with `mv: ... Permission denied`** on Windows: moving a freshly built service into the build cache
   failed while a file in it was still open (antivirus scan, leftover build process), and that service was missing
   from the cache afterwards. The move is now retried, then done as a copy, and the old build is put back if it

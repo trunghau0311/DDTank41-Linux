@@ -11,7 +11,7 @@ namespace Game.Logic
 {
     /// <summary>
     /// GM-configured dungeon item drops. When configured, these replace the default dungeon item drops;
-    /// each card independently rolls the configured chances and awards at most one matching item.
+    /// each card of a board gets a different configured item and awards it with its configured chance.
     /// </summary>
     public static class DungeonDropMgr
     {
@@ -95,8 +95,14 @@ namespace Game.Logic
             return configured;
         }
 
-        /// <summary>Returns true when GM drops replace the defaults, even if this card rolls no item.</summary>
-        public static bool TryRollCard(int pveId, eHardLevel hardLevel, out ItemInfo item)
+        /// <summary>
+        /// Returns true when GM drops replace the defaults, even if this card rolls no item.
+        /// Each board deals the configured items in a random order fixed by <paramref name="deal"/>: card
+        /// <paramref name="cardIndex"/> gets item cardIndex of that order (cycling when there are fewer items than
+        /// cards), so no item is on two cards of a 21-card board when 21 or more are configured, and it awards that
+        /// item with its configured chance.
+        /// </summary>
+        public static bool TryRollCard(int pveId, eHardLevel hardLevel, int cardIndex, int deal, out ItemInfo item)
         {
             item = null;
             List<Entry> entries = ApplicableEntries(pveId, hardLevel, out bool configured);
@@ -105,13 +111,15 @@ namespace Game.Logic
                 return false;
             }
 
-            List<Entry> successfulEntries = entries.FindAll(entry => Random.Shared.NextDouble() * 100 < entry.Rate);
-            if (successfulEntries.Count == 0)
+            Entry[] order = entries.ToArray();
+            Array.Sort(order, (a, b) => a.TemplateId.CompareTo(b.TemplateId));  // same order for every card of the board
+            new Random(deal).Shuffle(order);
+            Entry selected = order[(int)((uint)cardIndex % (uint)order.Length)];
+            if (Random.Shared.NextDouble() * 100 >= selected.Rate)
             {
                 return true;
             }
 
-            Entry selected = successfulEntries[Random.Shared.Next(successfulEntries.Count)];
             ItemTemplateInfo template = ItemMgr.FindItemTemplate(selected.TemplateId);
             if (template == null)
             {

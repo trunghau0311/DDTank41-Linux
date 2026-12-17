@@ -548,6 +548,8 @@ upload_quick() {
   set_kv "$SETTINGS" LAST_SERVER "$S_NAME"
   local rp stage f c collide changed=() n_w=0 n_s=0 n_h=0 build=()
   rp="$(remote_path)"
+  # the menu may have stayed open across a push: compare with GitHub as it is now
+  BASE_COMMIT="$(git merge-base HEAD "${UPSTREAM:-origin/main}" 2>/dev/null || git rev-parse HEAD)"
   stage="$(mktemp -d)"
   collide="$(git ls-files | tr '[:upper:]' '[:lower:]' | sort | uniq -d)"
   echo; echo "=== So sanh file tren may nay voi $S_NAME ... ==="
@@ -570,7 +572,7 @@ upload_quick() {
   # the other files changed since GitHub: they need a build (menu 3); maybe already sent by an earlier upload
   while IFS= read -r f; do
     [ -f "$f" ] && [ -z "$(quick_class "$f")" ] || continue
-    case "$f" in mobile/*|deploy/local/*) continue ;; esac
+    case "$f" in mobile/*|deploy/local/*|*.md) continue ;; esac   # .md: docs, the server needs nothing
     build+=("$f")
   done < <({ git diff --name-only --diff-filter=ACMR "$BASE_COMMIT" 2>/dev/null; git ls-files --others --exclude-standard; } | sort -u)
 
