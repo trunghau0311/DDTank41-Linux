@@ -238,6 +238,8 @@ const ITEM_SOURCES = [
     // with pictures in the client, but this version's data has no drop or fusion for them; the webshop gives them.
     ['Châu báu Lv5', "SELECT TemplateID FROM Project_Game34.Shop_Goods
         WHERE CategoryID = 11 AND TemplateID BETWEEN 311500 AND 313599 AND Name LIKE '%Lv5%'"],
+    // Badges (category 40): all 23 have pictures in the client, but only the recruit one drops; the webshop gives them all.
+    ['Huy hiệu', 'SELECT TemplateID FROM Project_Game34.Shop_Goods WHERE CategoryID = 40'],
     // gems Lv4-5 and the S gems come only from upgrading a gem (each row: a gem and the one it upgrades to)
     ['Nâng cấp châu báu', 'SELECT TemplateID FROM Project_Game34.Rune_Template'],
     ['Nâng cấp châu báu', 'SELECT NextTemplateID FROM Project_Game34.Rune_Template'],
@@ -616,7 +618,7 @@ function page_head(string $title, string $tab = 'user'): void
 {
     $a = fn(string $t): string => $t === $tab ? ' class="active"' : '';
     echo '<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-        . '<title>' . h($title) . '</title><link rel="stylesheet" href="style.css?v=2"></head><body>'
+        . '<title>' . h($title) . '</title><link rel="stylesheet" href="style.css?v=3"></head><body>'
         . '<nav class="tabs"><span class="brand">Gunny</span>'
         . '<a href="./"' . $a('user') . '>Người chơi</a><a href="admin.php"' . $a('gm') . '>GM</a></nav>'
         . '<div class="wrap">';
@@ -629,7 +631,7 @@ function page_foot(string $js = ''): void
         $app = ['csrf' => $_SESSION['csrf'] ?? '', 'equipCats' => EQUIP_CATS, 'maxStr' => cfg()['max_strengthen'],
             'sources' => source_labels()];
         echo '<script>window.APP=' . json_encode($app, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ';</script>'
-            . '<script src="app.js?v=3"></script><script>' . $js . '</script>';
+            . '<script src="app.js?v=4"></script><script>' . $js . '</script>';
     }
     echo '</div></body></html>';
 }

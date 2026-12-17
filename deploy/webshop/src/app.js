@@ -13,6 +13,24 @@ function el(tag, attrs, children) {
     return e;
 }
 
+/** Typing in input filters the options of select (accents and case ignored); a new selection fires select.onchange.
+ *  After refilling the select, set select.all = null so the filter starts again from the new options. */
+function filterSelect(input, select) {
+    var fold = function (s) { return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd'); };
+    input.oninput = function () {
+        var all = select.all || (select.all = Array.prototype.slice.call(select.options));
+        var key = fold(input.value.trim()), before = select.value;
+        select.innerHTML = '';
+        all.forEach(function (o) { if (!key || fold(o.textContent).indexOf(key) >= 0) select.appendChild(o); });
+        if (!select.options.length) {
+            select.appendChild(el('option', { value: '', text: 'Không có mục khớp', disabled: true }));
+            select.value = '';
+            return;
+        }
+        if (select.value !== before && select.onchange) select.onchange();
+    };
+}
+
 /** GET for search (data = query object), POST with the CSRF token otherwise. Resolves with the JSON answer. */
 function api(action, data, post) {
     var url = 'api.php?action=' + encodeURIComponent(action);

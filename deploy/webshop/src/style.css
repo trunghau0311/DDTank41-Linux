@@ -77,6 +77,10 @@ details.dropHard table { margin: 4px 0 8px; }
 input.dPick { padding: 0; margin: 0 6px 0 0; vertical-align: middle; }
 td.check { width: 30px; }
 #dDelete:disabled { opacity: .5; cursor: default; }
+/* filter box (filterSelect in app.js) and its select on one line, the select takes the rest (long quest titles) */
+.filterPick { display: flex; gap: 8px; margin-top: 4px; }
+.filterPick input { flex: 0 0 220px; }
+.filterPick select { flex: 1; min-width: 0; }
 /* item details, sex, cart */
 .item { position: relative; }
 .item .sex { position: absolute; top: 6px; right: 6px; font-size: 11px; padding: 0 5px; border-radius: 8px; }

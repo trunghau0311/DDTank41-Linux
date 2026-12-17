@@ -351,9 +351,10 @@ load();
         Mỗi lần lật bài, từng vật phẩm được thử theo tỉ lệ; nếu nhiều món trúng cùng lúc thì chọn một món trong số đó cho lá bài.
         Vật phẩm không khóa, vĩnh viễn, chưa cường hóa / hợp thành. Máy chủ áp dụng trong tối đa 1 phút; danh sách icon được làm mới sau khi lưu.</p>
     <div class="row">
-        <label>Phó bản <select id="dPve"><option value="0">– chọn –</option>
+        <label>Phó bản <span class="filterPick"><input id="dPveFilter" type="search" placeholder="Lọc theo tên hoặc ID..." autocomplete="off">
+            <select id="dPve"><option value="0">– chọn –</option>
             <?php foreach ($pves as $p): ?><option value="<?= (int) $p['ID'] ?>"><?= h($p['Name']) ?> (#<?= (int) $p['ID'] ?>)</option><?php endforeach; ?>
-        </select></label>
+        </select></span></label>
         <label>Độ khó <select id="dHard"><?php foreach ($hards as $k => $v): ?><option value="<?= $k ?>"><?= h($v) ?></option><?php endforeach; ?></select></label>
     </div>
     <table class="mailItems">
@@ -441,6 +442,7 @@ document.getElementById("dSave").onclick = function () {
     });
 };
 itemBrowser(document.getElementById("picker"), { cats: ' . $catsJson . ', onPick: addDrop });
+filterSelect(document.getElementById("dPveFilter"), document.getElementById("dPve"));
 var dropList = document.getElementById("dropList");
 if (dropList) {
     var dDelete = document.getElementById("dDelete");
@@ -481,7 +483,8 @@ if (dropList) {
     <p class="hint">Chọn nhiệm vụ rồi sửa toàn bộ danh sách vật phẩm nhận khi hoàn thành. Có thể lưu danh sách rỗng nếu muốn bỏ hết vật phẩm.
         Sau khi lưu, máy chủ sẽ nạp lại dữ liệu nhiệm vụ; thay đổi áp dụng cho nhiệm vụ được nhận sau đó.</p>
     <label>Nhiệm vụ hiện có
-        <select id="qExisting"><option value="">Đang tải...</option></select>
+        <span class="filterPick"><input id="qExistingFilter" type="search" placeholder="Lọc theo tên hoặc ID..." autocomplete="off">
+        <select id="qExisting"><option value="">Đang tải...</option></select></span>
     </label>
     <div id="qExistingInfo" class="hint"></div>
     <table class="mailItems">
@@ -498,7 +501,8 @@ if (dropList) {
     <p class="hint">Nhiệm vụ mới sao chép điều kiện hoàn thành từ mẫu được chọn (tối đa 4 điều kiện), không nối vào chuỗi nhiệm vụ cũ.
         Anh có thể đổi tên, mô tả, cấp độ, thiết lập lặp và vật phẩm thưởng. Điều kiện mẫu được giữ nguyên để tránh cấu hình loại điều kiện không được game hỗ trợ.</p>
     <label>Mẫu điều kiện
-        <select id="qTemplate"><option value="">Đang tải...</option></select>
+        <span class="filterPick"><input id="qTemplateFilter" type="search" placeholder="Lọc theo tên hoặc ID..." autocomplete="off">
+        <select id="qTemplate"><option value="">Đang tải...</option></select></span>
     </label>
     <div id="qTemplateInfo" class="hint"></div>
     <label>Tên nhiệm vụ <input id="qTitle" class="wide" maxlength="250"></label>
@@ -627,6 +631,8 @@ document.getElementById("qUseNew").onclick = function () {
 };
 qExisting.onchange = function () { loadQuest(this.value); };
 qTemplate.onchange = function () { loadTemplate(this.value); };
+filterSelect(document.getElementById("qExistingFilter"), qExisting);
+filterSelect(document.getElementById("qTemplateFilter"), qTemplate);
 document.getElementById("qSaveRewards").onclick = function () {
     var button = this, items = questReadItems(qExistingItems);
     if (!selectedQuestId) { say(qExistingMsg, "Chọn nhiệm vụ cần chỉnh sửa.", false); return; }
@@ -668,6 +674,8 @@ function loadQuestList(selectNewId) {
     api("quest_list", {}, true).then(function (r) {
         if (r.error) { say(qExistingMsg, r.error, false); return; }
         qExisting.innerHTML = ""; qTemplate.innerHTML = "";
+        qExisting.all = qTemplate.all = null;  // new list: the filters start again from it
+        document.getElementById("qExistingFilter").value = document.getElementById("qTemplateFilter").value = "";
         r.quests.forEach(function (quest) {
             var option = document.createElement("option");
             option.value = quest.ID;
