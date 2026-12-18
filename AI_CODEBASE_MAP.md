@@ -172,6 +172,26 @@ Gói tin client ↔ game dùng chung không gian mã 1 byte. Trước khi thêm 
 - Thử client bằng Ruffle desktop (bản trùng với trang web, `gh release download v0.8.0 -R ruffle-rs/ruffle`): chạy
   `ruffle.exe --storage memory "<site>/flash/Loading.swf?user=x&key=y&config=<site>/flash/config.xml"` với `RUST_LOG=warn`,
   lỗi AVM2 (VerifyError...) in ra stderr. Không cần tài khoản để qua bước tải 2.png và các UI module.
+- Trang legacy chạy qua `Microsoft.AspNetCore.SystemWebAdapters`: **không gán `Response.ContentType = "text/html; charset=utf-8"`**
+  (adapter ném `FormatException`, trang trả 500 → khung game trống sau đăng nhập). Gán `ContentType = "text/html"` rồi
+  `Response.Charset = "utf-8"`. Lỗi trang legacy ghi trong `/var/log/ddtank/web.log` của container game.
+
+## 6b. App mobile (`mobile/GunnyApp`, .NET MAUI)
+
+- Phím ảo và co khung game: `Resources/Raw/overlay.js`, app chèn vào trang (`GamePage.InjectAsync`, base64 + eval) kèm
+  `window.__gunnyCfg` từ `AppSettings.ToJs()`. Phím gửi KeyboardEvent vào cửa sổ của Ruffle (phím đổi: sửa `KEYS` và `build()`).
+- Vị trí phím: mỗi phím có id (`up/left/right/down`, `space f c x z b`, `d1..d8`), tâm phím tính theo **tỉ lệ màn hình**.
+  Mặc định ở `DEF`/`defaultPos` (mũi tên góc dưới trái, BẮN góc dưới phải, 1–8 hàng giữa phía trên). Bố trí kéo thả lưu ở
+  `AppSettings.Layout` (Preferences, JSON `{vertical, sizes:{dpad,act,nums}, keys:{id:[x,y]}}`), không lưu trong trang web.
+  Chế độ sắp xếp do app điều khiển (`GamePage.StartArrangeAsync`/`EndArrangeAsync`, thanh công cụ native + 3 slider cỡ cụm)
+  gọi `__gunny.edit/rotateNums/resetLayout/setSize/layout`. `AppSettings.SaveLayout` kiểm tra JSON trước khi lưu, vì nó
+  được chèn lại vào trang như code.
+- Test bố trí phím (DOM giả, không cần trình duyệt): `node mobile/tests/overlay-layout.test.js`.
+- Ô "Phím bấm" (native) ở giữa cạnh trái: góc trên trái che ô gió, giữa trên che hàng 1–8.
+- Build APK: `dotnet publish -f net10.0-android -c Release -p:JavaSdkDirectory=...` — cần **JDK 21** (máy này:
+  `%LOCALAPPDATA%\Android\jdk21x\jdk-21.0.13.1+2`; `JAVA_HOME` là JDK 25, bị từ chối `XA0030`). Sau khi cập nhật .NET SDK
+  phải cài lại `dotnet workload install maui-android` (quyền Administrator). APK: `bin/Release/net10.0-android/publish/
+  com.trunghau.gunny-Signed.apk` (khóa debug). Mỗi lần sửa nâng `ApplicationDisplayVersion` + `ApplicationVersion` trong csproj.
 
 ## 7. Build, deploy, git
 
