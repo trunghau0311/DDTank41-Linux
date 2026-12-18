@@ -88,12 +88,36 @@ public static class AppSettings
                     return false;
                 }
             }
+            if (doc.RootElement.TryGetProperty("sizes", out JsonElement sizes))
+            {
+                foreach (JsonProperty size in sizes.EnumerateObject())
+                {
+                    if (size.Value.ValueKind != JsonValueKind.Number)
+                    {
+                        return false;
+                    }
+                }
+            }
             Layout = JsonSerializer.Serialize(doc.RootElement);
             return true;
         }
         catch (Exception e) when (e is FormatException or JsonException or KeyNotFoundException or InvalidOperationException)
         {
             return false;
+        }
+    }
+
+    /// <summary>Saved size of a key group ("dpad", "act", "nums") from the layout, 1 when none.</summary>
+    public static double LayoutSize(string group)
+    {
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(Layout);
+            return doc.RootElement.GetProperty("sizes").GetProperty(group).GetDouble();
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            return 1;
         }
     }
 

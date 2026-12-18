@@ -84,7 +84,7 @@ public class SettingsPage : ContentPage
                 layoutText,
                 new Label
                 {
-                    Text = "Cụm mũi tên và cụm 1–8 kéo theo cả cụm (1–8 xoay được ngang/dọc); BẮN, F, C, X, V, B kéo từng nút.",
+                    Text = "Cụm mũi tên và cụm 1–8 kéo theo cả cụm (1–8 xoay được ngang/dọc); BẮN, F, C, X, Z, B kéo từng nút. Cỡ từng cụm chỉnh bằng thanh kéo khi sắp xếp.",
                     TextColor = Color.FromArgb("#AAB3C8"), FontSize = 13,
                 },
                 new HorizontalStackLayout { Spacing = 10, Children = { arrange, defaultLayout } },
@@ -116,7 +116,7 @@ public class SettingsPage : ContentPage
                     new Label
                     {
                         Text = "Phím: ▲▼ chỉnh góc · ◀▶ di chuyển · BẮN (Space) giữ để canh lực, thả để bắn · F bay · "
-                            + "X C V đạo cụ · B POW · 1-8 vật phẩm. Bấm ⚙ góc trên trái để mở menu.",
+                            + "X C Z đạo cụ · B POW · 1-8 vật phẩm. Bấm ⚙ góc trên trái để mở menu.",
                         TextColor = Color.FromArgb("#AAB3C8"),
                         FontSize = 13,
                     },

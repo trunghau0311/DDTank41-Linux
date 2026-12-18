@@ -19,7 +19,7 @@
         right: { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 },
         space: { key: ' ', code: 'Space', keyCode: 32 }
     };
-    'fxcvb'.split('').forEach(function (c) {
+    'fxczb'.split('').forEach(function (c) {
         KEYS[c] = { key: c, code: 'Key' + c.toUpperCase(), keyCode: c.toUpperCase().charCodeAt(0) };
     });
     for (var n = 1; n <= 8; n++) {
@@ -149,12 +149,14 @@
         'align-items:center;justify-content:center;flex-direction:column;box-sizing:border-box;border-radius:50%;color:#fff;' +
         'font-weight:bold;text-shadow:0 1px 2px #000;background:rgba(20,26,38,.55);border:2px solid rgba(255,255,255,.55);line-height:1}' +
         '#gunny-pad .b.on{background:rgba(255,204,77,.75);border-color:#ffcc4d;color:#1d2433;text-shadow:none}' +
-        '#gunny-pad .b small{font-size:calc(10px*var(--s));font-weight:normal;margin-top:2px}' +
-        '#gunny-pad .dpad .b{width:calc(52px*var(--s));height:calc(52px*var(--s));border-radius:14px;font-size:calc(24px*var(--s))}' +
-        '#gunny-pad .act .b{width:calc(48px*var(--s));height:calc(48px*var(--s));font-size:calc(16px*var(--s))}' +
-        '#gunny-pad .act .b.fire{width:calc(90px*var(--s));height:calc(90px*var(--s));font-size:calc(20px*var(--s));' +
+        // --g: size of the key's group (arrows, actions, 1-8), set while arranging
+        '#gunny-pad .dpad{--g:var(--sd,1)}#gunny-pad .act{--g:var(--sa,1)}#gunny-pad .nums{--g:var(--sn,1)}' +
+        '#gunny-pad .b small{font-size:calc(10px*var(--s)*var(--g));font-weight:normal;margin-top:2px}' +
+        '#gunny-pad .dpad .b{width:calc(52px*var(--s)*var(--g));height:calc(52px*var(--s)*var(--g));border-radius:14px;font-size:calc(24px*var(--s)*var(--g))}' +
+        '#gunny-pad .act .b{width:calc(48px*var(--s)*var(--g));height:calc(48px*var(--s)*var(--g));font-size:calc(16px*var(--s)*var(--g))}' +
+        '#gunny-pad .act .b.fire{width:calc(90px*var(--s)*var(--g));height:calc(90px*var(--s)*var(--g));font-size:calc(20px*var(--s)*var(--g));' +
         'background:rgba(190,40,40,.6);border-color:rgba(255,160,160,.8)}' +
-        '#gunny-pad .nums .b{width:calc(36px*var(--s));height:calc(36px*var(--s));border-radius:10px;font-size:calc(15px*var(--s))}' +
+        '#gunny-pad .nums .b{width:calc(36px*var(--s)*var(--g));height:calc(36px*var(--s)*var(--g));border-radius:10px;font-size:calc(15px*var(--s)*var(--g))}' +
         '#gunny-pad.nonums .nums{display:none}' +
         '#gunny-pad.edit .b{border-style:dashed;border-color:#ffcc4d}';
 
@@ -164,11 +166,13 @@
     var pos = {};           // id -> [x, y]: centre as a fraction of the screen, set by dragging (not saved yet)
     var vertical = false;   // the 1-8 keys in a column
     var editing = false;    // arranging: touching a key drags it instead of pressing it
+    var sizes = { dpad: 1, act: 1, nums: 1 };  // size of each group, times the general key size
+    var SIZE_VAR = { dpad: '--sd', act: '--sa', nums: '--sn' };
 
     // default centres in pad units from a bottom corner: [x, y, corner]
     var DEF = {
         up: [88, 142, 'L'], left: [34, 88, 'L'], right: [142, 88, 'L'], down: [88, 34, 'L'],
-        space: [53, 53, 'R'], f: [128, 32, 'R'], c: [128, 82, 'R'], x: [128, 132, 'R'], v: [78, 132, 'R'], b: [28, 132, 'R']
+        space: [53, 53, 'R'], f: [128, 32, 'R'], c: [128, 82, 'R'], x: [128, 132, 'R'], z: [78, 132, 'R'], b: [28, 132, 'R']
     };
 
     function unit() { return parseFloat(root.style.getPropertyValue('--s')) || 1; }
@@ -177,6 +181,7 @@
     /** Default centre of a key as a fraction of the screen: 1-8 in a row at the top centre (between the wind and the map). */
     function defaultPos(id, W, H, u) {
         var n = /^d(\d)$/.exec(id);
+        u *= n ? sizes.nums : DEF[id][2] === 'L' ? sizes.dpad : sizes.act;
         if (n) {
             var k = +n[1] - 4.5;
             return vertical ? [24 * u / W, 0.5 + k * 40 * u / H] : [0.5 + k * 40 * u / W, 24 * u / H];
@@ -304,7 +309,7 @@
         button(a, 'F', 'Bay', KEYS.f, false, '', 'f', null);
         button(a, 'C', '', KEYS.c, false, '', 'c', null);
         button(a, 'X', '', KEYS.x, false, '', 'x', null);
-        button(a, 'V', '', KEYS.v, false, '', 'v', null);
+        button(a, 'Z', '', KEYS.z, false, '', 'z', null);
         button(a, 'B', 'POW', KEYS.b, false, '', 'b', null);
 
         var nums = group('nums');
@@ -333,8 +338,11 @@
         pos = {};
         vertical = !!(CFG.layout && CFG.layout.vertical);
         editing = false;
+        var saved = (CFG.layout && CFG.layout.sizes) || {};
+        Object.keys(sizes).forEach(function (g) { sizes[g] = +saved[g] || 1; });
         if (!root) return;
         root.classList.remove('edit');
+        Object.keys(sizes).forEach(function (g) { root.style.setProperty(SIZE_VAR[g], String(sizes[g])); });
         size();
         root.style.opacity = String(CFG.opacity || 0.7);
         root.style.display = CFG.controls === false ? 'none' : '';
@@ -356,10 +364,10 @@
     function rotateNums() {
         if (!root) return;
         var W = window.innerWidth, H = window.innerHeight, u = unit();
-        var first = current('d1', W, H, u), i;
+        var first = current('d1', W, H, u), i, step = 40 * u * sizes.nums;
         vertical = !vertical;
         for (i = 1; i <= 8; i++) {
-            pos['d' + i] = vertical ? [first[0], first[1] + (i - 1) * 40 * u / H] : [first[0] + (i - 1) * 40 * u / W, first[1]];
+            pos['d' + i] = vertical ? [first[0], first[1] + (i - 1) * step / H] : [first[0] + (i - 1) * step / W, first[1]];
         }
         var axis = vertical ? 1 : 0, over = pos.d8[axis] - 0.98;  // back onto the screen
         if (over > 0) for (i = 1; i <= 8; i++) pos['d' + i][axis] -= over;
@@ -370,6 +378,30 @@
         pos = {};
         vertical = false;
         CFG.layout = null;
+        Object.keys(sizes).forEach(function (g) { sizes[g] = 1; root.style.setProperty(SIZE_VAR[g], '1'); });
+        place();
+    }
+
+    /** Size of a group ('dpad', 'act', 'nums'); the arrows and 1-8 spread with their keys, about the group's centre. */
+    function setSize(g, v) {
+        if (!root || !sizes[g] || !(v > 0) || v === sizes[g]) return;
+        var W = window.innerWidth, H = window.innerHeight, u = unit();
+        var members = keys.filter(function (b) { return b.parentNode.classList.contains(g); });
+        var at = members.map(function (b) { return current(b.__id, W, H, u); });
+        if (g !== 'act') {
+            var cx = 0, cy = 0, r = v / sizes[g];
+            at.forEach(function (p) { cx += p[0] / at.length; cy += p[1] / at.length; });
+            at = at.map(function (p) { return [cx + (p[0] - cx) * r, cy + (p[1] - cy) * r]; });
+            [0, 1].forEach(function (a) {  // a group grown at the screen edge moves back onto it, keeping its shape
+                var lo = Math.min.apply(null, at.map(function (p) { return p[a]; }));
+                var hi = Math.max.apply(null, at.map(function (p) { return p[a]; }));
+                var shift = lo < 0.02 ? 0.02 - lo : hi > 0.98 ? 0.98 - hi : 0;
+                at.forEach(function (p) { p[a] += shift; });
+            });
+        }
+        members.forEach(function (b, i) { pos[b.__id] = at[i]; });
+        sizes[g] = v;
+        root.style.setProperty(SIZE_VAR[g], String(v));
         place();
     }
 
@@ -380,12 +412,12 @@
             var p = current(b.__id, W, H, u);
             out[b.__id] = [Math.round(clamp(p[0]) * 10000) / 10000, Math.round(clamp(p[1]) * 10000) / 10000];
         });
-        return btoa(JSON.stringify({ vertical: vertical, keys: out }));
+        return btoa(JSON.stringify({ vertical: vertical, sizes: sizes, keys: out }));
     }
 
     window.__gunny = {
         configure: configure, releaseAll: releaseAll, fit: fit,
-        edit: edit, rotateNums: rotateNums, resetLayout: resetLayout, layout: layout
+        edit: edit, rotateNums: rotateNums, resetLayout: resetLayout, layout: layout, setSize: setSize
     };
     window.addEventListener('blur', releaseAll);
     document.addEventListener('visibilitychange', function () { if (document.hidden) releaseAll(); });

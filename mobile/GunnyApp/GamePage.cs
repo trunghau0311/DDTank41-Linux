@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Microsoft.Maui.Controls.Shapes;
 
@@ -12,6 +13,7 @@ public class GamePage : ContentPage
     private readonly WebView web;
     private readonly CheckBox keysBox;   // switch of the on-screen keys, middle of the left edge (top left hides the wind, the top the 1-8 keys)
     private readonly View arrangeBar;    // buttons shown while the keys are being arranged
+    private readonly Dictionary<string, Slider> sizeSliders = new Dictionary<string, Slider>();  // group -> its size
     private bool arranging;
 
     /// <summary>Set by the settings page: start arranging the keys when the game shows again.</summary>
@@ -147,6 +149,29 @@ public class GamePage : ContentPage
         }
         Button done = Make("Xong", () => EndArrangeAsync(save: true), "#E8A317");
         done.TextColor = Color.FromArgb("#1D2433");
+        Grid sizes = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(new GridLength(220)), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 8,
+            HorizontalOptions = LayoutOptions.Center,
+        };
+        int row = 0;
+        foreach ((string group, string name) in new[] { ("dpad", "Mũi tên"), ("act", "BẮN F C X Z B"), ("nums", "Phím 1–8") })
+        {
+            Slider slider = new Slider { Minimum = 0.6, Maximum = 1.8, Value = 1, MinimumTrackColor = Color.FromArgb("#FFCC4D") };
+            Label percent = new Label { Text = "100%", TextColor = Colors.White, FontSize = 13, VerticalOptions = LayoutOptions.Center, WidthRequest = 44 };
+            slider.ValueChanged += async (_, e) =>
+            {
+                percent.Text = $"{e.NewValue * 100:0}%";
+                await Js(string.Create(CultureInfo.InvariantCulture, $"window.__gunny.setSize('{group}',{e.NewValue:0.###})"));
+            };
+            sizeSliders[group] = slider;
+            sizes.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            sizes.Add(new Label { Text = name, TextColor = Colors.White, FontSize = 13, VerticalOptions = LayoutOptions.Center }, 0, row);
+            sizes.Add(slider, 1, row);
+            sizes.Add(percent, 2, row);
+            row++;
+        }
         return new Border
         {
             IsVisible = false,
@@ -163,9 +188,10 @@ public class GamePage : ContentPage
                 {
                     new Label
                     {
-                        Text = "Kéo phím để đổi chỗ. Mũi tên và 1–8 đi theo cụm, BẮN F C X V B đi từng nút.",
+                        Text = "Kéo phím để đổi chỗ. Mũi tên và 1–8 đi theo cụm, BẮN F C X Z B đi từng nút. Kéo thanh để đổi cỡ từng cụm.",
                         TextColor = Colors.White, FontSize = 13, HorizontalTextAlignment = TextAlignment.Center,
                     },
+                    sizes,
                     new HorizontalStackLayout
                     {
                         Spacing = 8,
@@ -174,7 +200,14 @@ public class GamePage : ContentPage
                         {
                             done,
                             Make("Xoay 1–8 ngang/dọc", () => Js("window.__gunny.rotateNums()")),
-                            Make("Mặc định", () => Js("window.__gunny.resetLayout()")),
+                            Make("Mặc định", async () =>
+                            {
+                                await Js("window.__gunny.resetLayout()");
+                                foreach (Slider s in sizeSliders.Values)
+                                {
+                                    s.Value = 1;  // setSize to the size the reset already set: nothing moves
+                                }
+                            }),
                             Make("Hủy", () => EndArrangeAsync(save: false)),
                         },
                     },
@@ -202,7 +235,11 @@ public class GamePage : ContentPage
         keysBox.IsChecked = true;
         arranging = true;
         arrangeBar.IsVisible = true;
-        await InjectAsync(force: true);
+        await InjectAsync(force: true);  // the saved layout, sizes included
+        foreach ((string group, Slider slider) in sizeSliders)
+        {
+            slider.Value = AppSettings.LayoutSize(group);
+        }
     }
 
     private async Task EndArrangeAsync(bool save)
