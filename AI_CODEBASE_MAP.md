@@ -150,6 +150,9 @@ Gói tin client ↔ game dùng chung không gian mã 1 byte. Trước khi thêm 
   "Làm mới dữ liệu hiển thị của client" ở tab GM **Cấu hình server** (action `resource_status` / `resource_rebuild`,
   danh sách `CLIENT_RESOURCES` trong `lib.php`). Chỉ 2 file đó: builder `.ashx` vẫn ghi file và báo `Success!` cả khi đọc
   DB lỗi (ghi danh sách rỗng), nên không làm mới hàng loạt các file khác (`TemplateAllList`...).
+  Bản trong repo của 2 file này được chép từ server LanCongTy (18/12/2026, đã có đồ rớt GM và nhiệm vụ Tân thủ):
+  đổi rớt đồ / nhiệm vụ trên trang GM thì chép lại 2 file từ container (`docker cp ddtank-game-1:/srv/ddtank/Tank.Request/...`)
+  vào repo, nếu không bản build sau lại hiện danh sách cũ cho tới khi bấm nút làm mới.
 
 ## 6. Client Flash dưới Ruffle — lưu ý khi sửa
 
