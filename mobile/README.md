@@ -46,6 +46,9 @@ Máy cần có .NET 10 SDK và workload MAUI. Visual Studio 2022 đã cài sẵn
    cd "D:\Gunny4.1 linux\DDTank41-Linux\mobile\GunnyApp"
    dotnet publish -f net10.0-android -c Release
    ```
+   Bản Android hiện tại cần **JDK 21** (JDK 17, 24, 25 đều bị từ chối, lỗi `XA0030`). Máy này có sẵn JDK 21 ở
+   `%LOCALAPPDATA%\Android\jdk21x\jdk-21.0.13.1+2`; thêm `-p:JavaSdkDirectory="<thư mục đó>"` vào lệnh trên.
+   Nếu báo thiếu workload `maui-android` (sau khi cập nhật .NET SDK), chạy `dotnet workload install maui-android` bằng quyền Administrator.
    File cài đặt nằm ở:
    `bin\Release\net10.0-android\publish\com.trunghau.gunny-Signed.apk`
 
