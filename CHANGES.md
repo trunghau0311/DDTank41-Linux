@@ -190,6 +190,11 @@ The original GameAdmin site (WebForms) runs again on .NET 8 (`GameAdmin.Web`), w
 - **Lag when shooting in the first turns of a battle:** the particle effects of a shot are very slow under Ruffle.
   They are now off by default (setting saved under a new key, so they start off once for every player); they can
   be turned on again in the game settings.
+- **Mobile app 1.3.0, keys can be arranged:** "Sắp xếp vị trí phím" (⚙ menu, or the new *Bố trí phím* part of the
+  settings) lets the player drag the keys: the arrows and the 1–8 keys move as groups (1–8 turn between a row and a
+  column), BẮN, F, C, X, V and B move one by one. The layout is kept by the app, not the web page. Keys are 20% larger,
+  1–8 now default to a row at the top center (they hid the dialogs' close button and the map at the top right), and
+  the "Phím bấm" switch moved to the middle of the left edge (at the top it hid the wind or the 1–8 keys).
 - **Mobile app 1.2.0, on-screen keys rearranged:** the 1–8 keys sat under the "Phím bấm" switch and the keys took
   half of a phone's height. The keys now scale with the screen height (then by the size setting), the arrows form a
   tight cross bottom left, F, C, X, V and B form an L around BẮN bottom right, and 1–8 sit top right, clear of the

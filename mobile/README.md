@@ -6,6 +6,7 @@ App mở trang web Gunny trong một WebView. Game chạy bằng Ruffle (giả l
   - Link web Gunny. Mặc định là `http://vlcm.ddns.net:16200/`.
   - Ẩn/hiện phím bấm, ẩn/hiện phím 1–8, rung khi bấm.
   - Kích thước và độ đậm của phím.
+  - **Bố trí phím:** *Lưu và sắp xếp vị trí phím (kéo thả)*, *Trả vị trí phím về mặc định*.
   - Kiểu khung game: giữ đúng tỉ lệ 5:3, hoặc kéo giãn đầy màn hình.
 - **Màn hình:** khung game 1000×600 tự co vừa màn hình. Màn hình luôn xoay ngang, toàn màn hình, không tự tắt khi đang chơi.
 - **Phím bấm:**
@@ -21,10 +22,13 @@ App mở trang web Gunny trong một WebView. Game chạy bằng Ruffle (giả l
 | 1 – 8 | 1 – 8 | vật phẩm / buff |
 
   Giữ nút thì phím tự lặp như bàn phím thật. Bấm được nhiều nút cùng lúc.
-  Vị trí: mũi tên ở góc dưới trái; BẮN ở góc dưới phải, F, C, X, V, B xếp hình chữ L quanh BẮN; 1–8 ở góc trên phải.
+  Vị trí mặc định: mũi tên ở góc dưới trái; BẮN ở góc dưới phải, F, C, X, V, B xếp hình chữ L quanh BẮN; 1–8 thành hàng ở giữa phía trên (giữa ô gió và bản đồ nhỏ).
   Phím tự co theo chiều cao màn hình (điện thoại nằm ngang nhỏ hơn, máy tính bảng lớn hơn), rồi nhân thêm *Kích thước* trong Cài đặt.
-- **Ô tích "Phím bấm"** ở giữa phía trên màn hình: bật/tắt nhanh phím bấm.
-- **Menu ⚙:** Ẩn/hiện phím, Tải lại game, Về trang đăng nhập, Xóa lịch sử, Cài đặt. Trên Android, nút Back cũng mở menu này.
+- **Sắp xếp vị trí phím** (menu ⚙ hoặc Cài đặt): kéo phím tới chỗ muốn đặt. Cụm mũi tên và cụm 1–8 kéo theo cả cụm, cụm 1–8 xoay
+  được ngang/dọc; BẮN, F, C, X, V, B kéo từng nút. Bấm *Xong* để lưu (lưu trong app, *Xóa lịch sử* không làm mất), *Mặc định* để
+  trả về chỗ cũ, *Hủy* để bỏ. Trong lúc sắp xếp, bấm phím không gửi vào game.
+- **Ô tích "Phím bấm"** ở giữa cạnh trái màn hình: bật/tắt nhanh phím bấm.
+- **Menu ⚙:** Ẩn/hiện phím, Sắp xếp vị trí phím, Tải lại game, Về trang đăng nhập, Xóa lịch sử, Cài đặt. Trên Android, nút Back cũng mở menu này.
   *Xóa lịch sử* xóa lịch sử, bộ nhớ đệm, cookie (thông tin đăng nhập) và dữ liệu web, rồi mở lại trang đăng nhập. Cài đặt của app vẫn được giữ.
 
 Code nằm trong thư mục `GunnyApp/`. Đây là project .NET MAUI (.NET 10), một project cho cả hai nền tảng. Phím bấm và phần co khung game nằm trong `Resources/Raw/overlay.js`.

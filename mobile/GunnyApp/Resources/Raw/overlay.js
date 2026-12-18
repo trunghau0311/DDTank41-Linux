@@ -144,10 +144,10 @@
     var css = '' +
         '#gunny-pad{position:fixed;inset:0;pointer-events:none;z-index:2147483000;-webkit-user-select:none;user-select:none;' +
         '-webkit-touch-callout:none;font-family:Arial,sans-serif;--s:1}' +
-        '#gunny-pad:not(.ingame) .g{display:none}' +
-        '#gunny-pad .b{position:absolute;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;' +
-        'flex-direction:column;box-sizing:border-box;border-radius:50%;color:#fff;font-weight:bold;text-shadow:0 1px 2px #000;' +
-        'background:rgba(20,26,38,.55);border:2px solid rgba(255,255,255,.55);line-height:1}' +
+        '#gunny-pad:not(.ingame):not(.edit) .g{display:none}' +
+        '#gunny-pad .b{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;touch-action:none;display:flex;' +
+        'align-items:center;justify-content:center;flex-direction:column;box-sizing:border-box;border-radius:50%;color:#fff;' +
+        'font-weight:bold;text-shadow:0 1px 2px #000;background:rgba(20,26,38,.55);border:2px solid rgba(255,255,255,.55);line-height:1}' +
         '#gunny-pad .b.on{background:rgba(255,204,77,.75);border-color:#ffcc4d;color:#1d2433;text-shadow:none}' +
         '#gunny-pad .b small{font-size:calc(10px*var(--s));font-weight:normal;margin-top:2px}' +
         '#gunny-pad .dpad .b{width:calc(52px*var(--s));height:calc(52px*var(--s));border-radius:14px;font-size:calc(24px*var(--s))}' +
@@ -155,24 +155,66 @@
         '#gunny-pad .act .b.fire{width:calc(90px*var(--s));height:calc(90px*var(--s));font-size:calc(20px*var(--s));' +
         'background:rgba(190,40,40,.6);border-color:rgba(255,160,160,.8)}' +
         '#gunny-pad .nums .b{width:calc(36px*var(--s));height:calc(36px*var(--s));border-radius:10px;font-size:calc(15px*var(--s))}' +
-        '#gunny-pad.nonums .nums{display:none}';
+        '#gunny-pad.nonums .nums{display:none}' +
+        '#gunny-pad.edit .b{border-style:dashed;border-color:#ffcc4d}';
 
     var root = null;
-    var held = [];  // release functions of the pressed buttons
+    var held = [];          // release functions of the pressed buttons
+    var keys = [];          // the key elements
+    var pos = {};           // id -> [x, y]: centre as a fraction of the screen, set by dragging (not saved yet)
+    var vertical = false;   // the 1-8 keys in a column
+    var editing = false;    // arranging: touching a key drags it instead of pressing it
 
-    function button(parent, label, sub, k, repeatKey, cls, x, y, anchor) {
+    // default centres in pad units from a bottom corner: [x, y, corner]
+    var DEF = {
+        up: [88, 142, 'L'], left: [34, 88, 'L'], right: [142, 88, 'L'], down: [88, 34, 'L'],
+        space: [53, 53, 'R'], f: [128, 32, 'R'], c: [128, 82, 'R'], x: [128, 132, 'R'], v: [78, 132, 'R'], b: [28, 132, 'R']
+    };
+
+    function unit() { return parseFloat(root.style.getPropertyValue('--s')) || 1; }
+    function clamp(v) { return Math.max(0.02, Math.min(0.98, v)); }
+
+    /** Default centre of a key as a fraction of the screen: 1-8 in a row at the top centre (between the wind and the map). */
+    function defaultPos(id, W, H, u) {
+        var n = /^d(\d)$/.exec(id);
+        if (n) {
+            var k = +n[1] - 4.5;
+            return vertical ? [24 * u / W, 0.5 + k * 40 * u / H] : [0.5 + k * 40 * u / W, 24 * u / H];
+        }
+        var d = DEF[id];
+        return [(d[2] === 'L' ? d[0] * u : W - d[0] * u) / W, (H - d[1] * u) / H];
+    }
+
+    function current(id, W, H, u) {
+        var saved = CFG.layout && CFG.layout.keys;
+        return pos[id] || (saved && saved[id]) || defaultPos(id, W, H, u);
+    }
+
+    function place() {
+        if (!root) return;
+        var W = window.innerWidth, H = window.innerHeight, u = unit();
+        if (!W || !H) return;
+        keys.forEach(function (b) {
+            var p = current(b.__id, W, H, u);
+            b.style.left = Math.round(clamp(p[0]) * W) + 'px';
+            b.style.top = Math.round(clamp(p[1]) * H) + 'px';
+        });
+    }
+
+    // grp: keys of the same group move together (arrows, 1-8); null: the key moves alone
+    function button(parent, label, sub, k, repeatKey, cls, id, grp) {
         var b = document.createElement('div');
         b.className = 'b' + (cls ? ' ' + cls : '');
         b.textContent = label;
+        b.__id = id;
+        b.__grp = grp;
+        keys.push(b);
         if (sub) {
             var s = document.createElement('small');
             s.textContent = sub;
             b.appendChild(s);
         }
-        // x, y in "pad units" from the anchored corner (scaled with --s)
-        b.style[anchor.h] = 'calc(' + x + 'px * var(--s) + env(safe-area-inset-' + anchor.h + ', 0px))';
-        b.style[anchor.v] = 'calc(' + y + 'px * var(--s))';
-        var pointers = {}, count = 0, delay = null, timer = null;
+        var pointers = {}, count = 0, delay = null, timer = null, drag = null;
         function release() {
             pointers = {}; count = 0;
             clearTimeout(delay); clearInterval(timer);
@@ -181,9 +223,27 @@
             var i = held.indexOf(release);
             if (i >= 0) held.splice(i, 1);
         }
+        function startDrag(e) {
+            var W = window.innerWidth, H = window.innerHeight, u = unit();
+            var members = grp ? keys.filter(function (o) { return o.__grp === grp; }) : [b];
+            drag = { x: e.clientX, y: e.clientY, W: W, H: H, start: members.map(function (o) { return [o.__id, current(o.__id, W, H, u)]; }) };
+            try { b.setPointerCapture(e.pointerId); } catch (x) { }
+        }
+        function move(e) {
+            if (!drag) return;
+            e.preventDefault();
+            var dx = (e.clientX - drag.x) / drag.W, dy = (e.clientY - drag.y) / drag.H;
+            drag.start.forEach(function (s) {  // the whole group stops at the screen edge, keeping its shape
+                dx = Math.max(0.02 - s[1][0], Math.min(0.98 - s[1][0], dx));
+                dy = Math.max(0.02 - s[1][1], Math.min(0.98 - s[1][1], dy));
+            });
+            drag.start.forEach(function (s) { pos[s[0]] = [s[1][0] + dx, s[1][1] + dy]; });
+            place();
+        }
         function down(e) {
             e.preventDefault();
             e.stopPropagation();
+            if (editing) { startDrag(e); return; }
             if (pointers[e.pointerId]) return;
             pointers[e.pointerId] = true;
             try { b.setPointerCapture(e.pointerId); } catch (x) { }
@@ -199,12 +259,14 @@
             if (navigator.vibrate && CFG.vibrate) navigator.vibrate(12);
         }
         function up(e) {
+            if (drag) { drag = null; return; }
             if (!pointers[e.pointerId]) return;
             e.preventDefault();
             delete pointers[e.pointerId];
             if (--count <= 0) release();
         }
         b.addEventListener('pointerdown', down);
+        b.addEventListener('pointermove', move);
         b.addEventListener('pointerup', up);
         b.addEventListener('pointercancel', up);
         b.addEventListener('lostpointercapture', up);
@@ -231,26 +293,23 @@
         root.id = 'gunny-pad';
         document.body.appendChild(root);
 
-        var BL = { h: 'left', v: 'bottom' }, BR = { h: 'right', v: 'bottom' }, TR = { h: 'right', v: 'top' };
         var d = group('dpad');
-        // cross of 52-unit keys, 2 units apart
-        button(d, '▲', '', KEYS.up, true, '', 62, 116, BL);
-        button(d, '◀', '', KEYS.left, true, '', 8, 62, BL);
-        button(d, '▶', '', KEYS.right, true, '', 116, 62, BL);
-        button(d, '▼', '', KEYS.down, true, '', 62, 8, BL);
+        button(d, '▲', '', KEYS.up, true, '', 'up', 'dpad');
+        button(d, '◀', '', KEYS.left, true, '', 'left', 'dpad');
+        button(d, '▶', '', KEYS.right, true, '', 'right', 'dpad');
+        button(d, '▼', '', KEYS.down, true, '', 'down', 'dpad');
 
-        // BẮN in the corner, the other keys in an L around it (a 152-unit square)
         var a = group('act');
-        button(a, 'BẮN', 'Space', KEYS.space, true, 'fire', 8, 8, BR);
-        button(a, 'F', 'Bay', KEYS.f, false, '', 104, 8, BR);
-        button(a, 'C', '', KEYS.c, false, '', 104, 58, BR);
-        button(a, 'X', '', KEYS.x, false, '', 104, 108, BR);
-        button(a, 'V', '', KEYS.v, false, '', 54, 108, BR);
-        button(a, 'B', 'POW', KEYS.b, false, '', 4, 108, BR);
+        button(a, 'BẮN', 'Space', KEYS.space, true, 'fire', 'space', null);
+        button(a, 'F', 'Bay', KEYS.f, false, '', 'f', null);
+        button(a, 'C', '', KEYS.c, false, '', 'c', null);
+        button(a, 'X', '', KEYS.x, false, '', 'x', null);
+        button(a, 'V', '', KEYS.v, false, '', 'v', null);
+        button(a, 'B', 'POW', KEYS.b, false, '', 'b', null);
 
         var nums = group('nums');
-        for (var i = 8; i >= 1; i--) {
-            button(nums, String(i), '', KEYS['d' + i], false, '', 8 + (8 - i) * 40, 6, TR);
+        for (var i = 1; i <= 8; i++) {
+            button(nums, String(i), '', KEYS['d' + i], false, '', 'd' + i, 'nums');
         }
         configure(CFG);
     }
@@ -259,18 +318,23 @@
         held.slice().forEach(function (r) { r(); });
     }
 
-    /** Key size: the user's scale times the screen's (phones in landscape are only ~360-430 px high). */
+    /** Key size: the user's scale times the screen's (phones in landscape are only ~360-430 px high), 20% up. */
     function size() {
         if (!root) return;
         var h = Math.min(window.innerWidth, window.innerHeight) || 480;
-        var auto = Math.max(0.7, Math.min(1.2, h / 480));
+        var auto = Math.max(0.7, Math.min(1.2, h / 480)) * 1.2;
         root.style.setProperty('--s', String((CFG.scale || 1) * auto));
+        place();
     }
 
     function configure(c) {
         CFG = c || {};
         window.__gunnyCfg = CFG;
+        pos = {};
+        vertical = !!(CFG.layout && CFG.layout.vertical);
+        editing = false;
         if (!root) return;
+        root.classList.remove('edit');
         size();
         root.style.opacity = String(CFG.opacity || 0.7);
         root.style.display = CFG.controls === false ? 'none' : '';
@@ -279,7 +343,50 @@
         fit();
     }
 
-    window.__gunny = { configure: configure, releaseAll: releaseAll, fit: fit };
+    // ---- arranging (called by the app: menu "Bố trí phím") ----
+    function edit(on) {
+        releaseAll();
+        editing = !!on;
+        if (!root) return;
+        root.classList.toggle('edit', editing);
+        if (editing) root.style.display = '';
+    }
+
+    /** Turns the 1-8 keys between a row and a column, starting at key 1. */
+    function rotateNums() {
+        if (!root) return;
+        var W = window.innerWidth, H = window.innerHeight, u = unit();
+        var first = current('d1', W, H, u), i;
+        vertical = !vertical;
+        for (i = 1; i <= 8; i++) {
+            pos['d' + i] = vertical ? [first[0], first[1] + (i - 1) * 40 * u / H] : [first[0] + (i - 1) * 40 * u / W, first[1]];
+        }
+        var axis = vertical ? 1 : 0, over = pos.d8[axis] - 0.98;  // back onto the screen
+        if (over > 0) for (i = 1; i <= 8; i++) pos['d' + i][axis] -= over;
+        place();
+    }
+
+    function resetLayout() {
+        pos = {};
+        vertical = false;
+        CFG.layout = null;
+        place();
+    }
+
+    /** The arranged layout for the app to keep, base64 of {vertical, keys: {id: [x, y]}} (fractions of the screen). */
+    function layout() {
+        var W = window.innerWidth, H = window.innerHeight, u = unit(), out = {};
+        keys.forEach(function (b) {
+            var p = current(b.__id, W, H, u);
+            out[b.__id] = [Math.round(clamp(p[0]) * 10000) / 10000, Math.round(clamp(p[1]) * 10000) / 10000];
+        });
+        return btoa(JSON.stringify({ vertical: vertical, keys: out }));
+    }
+
+    window.__gunny = {
+        configure: configure, releaseAll: releaseAll, fit: fit,
+        edit: edit, rotateNums: rotateNums, resetLayout: resetLayout, layout: layout
+    };
     window.addEventListener('blur', releaseAll);
     document.addEventListener('visibilitychange', function () { if (document.hidden) releaseAll(); });
     window.addEventListener('resize', fit);

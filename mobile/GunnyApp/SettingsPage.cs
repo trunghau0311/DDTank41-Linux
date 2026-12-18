@@ -57,6 +57,39 @@ public class SettingsPage : ContentPage
             opacity.Value = AppSettings.DefaultOpacity;
         };
         Button cancel = new Button { Text = "Hủy", BackgroundColor = Color.FromArgb("#283149"), TextColor = Colors.White, IsVisible = !firstRun };
+
+        Button arrange = new Button { Text = "Lưu và sắp xếp vị trí phím (kéo thả)", BackgroundColor = Color.FromArgb("#283149"), TextColor = Colors.White };
+        arrange.Clicked += async (_, _) =>
+        {
+            GamePage.ArrangeOnShow = true;
+            if (!await SaveAsync())
+            {
+                GamePage.ArrangeOnShow = false;
+            }
+        };
+        Label layoutText = Text(AppSettings.Layout.Length > 0 ? "Vị trí phím: đã sắp xếp riêng." : "Vị trí phím: mặc định.");
+        Button defaultLayout = new Button { Text = "Trả vị trí phím về mặc định", BackgroundColor = Color.FromArgb("#283149"), TextColor = Colors.White };
+        defaultLayout.Clicked += (_, _) =>
+        {
+            AppSettings.Layout = "";
+            layoutText.Text = "Vị trí phím: mặc định.";
+        };
+        View layoutSection = new VerticalStackLayout
+        {
+            Spacing = 8,
+            IsVisible = !firstRun,  // arranging needs the game page
+            Children =
+            {
+                new Label { Text = "Bố trí phím", FontSize = 18, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#FFCC4D") },
+                layoutText,
+                new Label
+                {
+                    Text = "Cụm mũi tên và cụm 1–8 kéo theo cả cụm (1–8 xoay được ngang/dọc); BẮN, F, C, X, V, B kéo từng nút.",
+                    TextColor = Color.FromArgb("#AAB3C8"), FontSize = 13,
+                },
+                new HorizontalStackLayout { Spacing = 10, Children = { arrange, defaultLayout } },
+            },
+        };
         cancel.Clicked += async (_, _) => await Navigation.PopAsync();
 
         Content = new ScrollView
@@ -79,6 +112,7 @@ public class SettingsPage : ContentPage
                     scaleText, scale,
                     opacityText, opacity,
                     new HorizontalStackLayout { Spacing = 10, Children = { save, reset, cancel } },
+                    layoutSection,
                     new Label
                     {
                         Text = "Phím: ▲▼ chỉnh góc · ◀▶ di chuyển · BẮN (Space) giữ để canh lực, thả để bắn · F bay · "
@@ -103,14 +137,14 @@ public class SettingsPage : ContentPage
         return grid;
     }
 
-    private async Task SaveAsync()
+    private async Task<bool> SaveAsync()
     {
         string? address = AppSettings.NormalizeUrl(url.Text);
         if (address == null)
         {
             error.Text = "Link không hợp lệ, ví dụ: http://vlcm.ddns.net:16200";
             error.IsVisible = true;
-            return;
+            return false;
         }
         AppSettings.Url = address;
         AppSettings.ShowControls = controls.IsToggled;
@@ -120,5 +154,6 @@ public class SettingsPage : ContentPage
         AppSettings.Scale = scale.Value;
         AppSettings.Opacity = opacity.Value;
         await Navigation.PopAsync();
+        return true;
     }
 }

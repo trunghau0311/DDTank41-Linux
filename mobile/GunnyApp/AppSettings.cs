@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text;
+using System.Text.Json;
 
 namespace GunnyApp;
 
@@ -61,12 +63,46 @@ public static class AppSettings
         set => Preferences.Set("opacity", Math.Clamp(value, 0.2, 1.0));
     }
 
+    /// <summary>Where the keys were dragged to: JSON {vertical, keys: {id: [x, y]}} from overlay.js, empty = default places.</summary>
+    public static string Layout
+    {
+        get => Preferences.Get("layout", "");
+        set => Preferences.Set("layout", value);
+    }
+
+    /// <summary>
+    /// Keeps the layout overlay.js returned (base64 of its JSON). It goes back into the page as code, so only JSON
+    /// of the expected shape is kept. False when it is not.
+    /// </summary>
+    public static bool SaveLayout(string? base64)
+    {
+        try
+        {
+            string json = Encoding.UTF8.GetString(Convert.FromBase64String((base64 ?? "").Trim('"')));
+            using JsonDocument doc = JsonDocument.Parse(json);
+            JsonElement keys = doc.RootElement.GetProperty("keys");
+            foreach (JsonProperty key in keys.EnumerateObject())
+            {
+                if (key.Value.GetArrayLength() != 2 || key.Value[0].ValueKind != JsonValueKind.Number || key.Value[1].ValueKind != JsonValueKind.Number)
+                {
+                    return false;
+                }
+            }
+            Layout = JsonSerializer.Serialize(doc.RootElement);
+            return true;
+        }
+        catch (Exception e) when (e is FormatException or JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>The settings as a JavaScript object for overlay.js (window.__gunnyCfg).</summary>
     public static string ToJs()
     {
         static string B(bool b) => b ? "true" : "false";
         return string.Create(CultureInfo.InvariantCulture,
-            $"{{controls:{B(ShowControls)},numbers:{B(ShowNumbers)},stretch:{B(Stretch)},vibrate:{B(Vibrate)},scale:{Scale:0.###},opacity:{Opacity:0.###}}}");
+            $"{{controls:{B(ShowControls)},numbers:{B(ShowNumbers)},stretch:{B(Stretch)},vibrate:{B(Vibrate)},scale:{Scale:0.###},opacity:{Opacity:0.###},layout:{(Layout.Length > 0 ? Layout : "null")}}}");
     }
 
     /// <summary>A typed address made usable: http:// added when missing. Null when it is not a web address.</summary>
