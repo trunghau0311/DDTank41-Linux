@@ -23,7 +23,7 @@ App mở trang web Gunny trong một WebView. Game chạy bằng Ruffle (giả l
   Giữ nút thì phím tự lặp như bàn phím thật. Bấm được nhiều nút cùng lúc.
   Vị trí: mũi tên ở góc dưới trái; BẮN ở góc dưới phải, F, C, X, V, B xếp hình chữ L quanh BẮN; 1–8 ở góc trên phải.
   Phím tự co theo chiều cao màn hình (điện thoại nằm ngang nhỏ hơn, máy tính bảng lớn hơn), rồi nhân thêm *Kích thước* trong Cài đặt.
-- **Ô tích "Phím bấm"** ở góc trên trái, cạnh ⚙: bật/tắt nhanh phím bấm.
+- **Ô tích "Phím bấm"** ở giữa phía trên màn hình: bật/tắt nhanh phím bấm.
 - **Menu ⚙:** Ẩn/hiện phím, Tải lại game, Về trang đăng nhập, Xóa lịch sử, Cài đặt. Trên Android, nút Back cũng mở menu này.
   *Xóa lịch sử* xóa lịch sử, bộ nhớ đệm, cookie (thông tin đăng nhập) và dữ liệu web, rồi mở lại trang đăng nhập. Cài đặt của app vẫn được giữ.
 
