@@ -145,6 +145,11 @@ Gói tin client ↔ game dùng chung không gian mã 1 byte. Trước khi thêm 
   thiếu `webshop` thì trang GM báo "Chưa làm mới được resource ... quyền IP quản trị" (game trả "IP is not valid!").
 - Các XML trong `Tank.Request/` trên container (bảng xếp hạng `CelebBy*`, `LoadPVEItems.xml`, `QuestList.xml`...) do game
   ghi lại khi chạy → **không chép đè** từ repo lên container đang chạy.
+  Nhưng `Tank.Request/` nằm **trong image** (`Dockerfile.prebuilt` `COPY Tank.Request`): mỗi lần mục 3 tạo lại container,
+  `LoadPVEItems.xml` và `QuestList.xml` trở về bản trong repo (mất đồ rớt GM, nhiệm vụ tự tạo). Làm mới lại bằng nút
+  "Làm mới dữ liệu hiển thị của client" ở tab GM **Cấu hình server** (action `resource_status` / `resource_rebuild`,
+  danh sách `CLIENT_RESOURCES` trong `lib.php`). Chỉ 2 file đó: builder `.ashx` vẫn ghi file và báo `Success!` cả khi đọc
+  DB lỗi (ghi danh sách rỗng), nên không làm mới hàng loạt các file khác (`TemplateAllList`...).
 
 ## 6. Client Flash dưới Ruffle — lưu ý khi sửa
 

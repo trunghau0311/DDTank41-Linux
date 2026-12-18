@@ -238,6 +238,11 @@ The original GameAdmin site (WebForms) runs again on .NET 8 (`GameAdmin.Web`), w
 
 ### Database and hosting
 
+- **Dungeon room showed the original drops again after every deploy:** the drop list in the room and the quest list
+  come from `LoadPVEItems.xml` and `QuestList.xml`, which the server writes from the database. Those files live in the
+  game image, so each build and upload put the repository's copies back. The webshop GM page's **Cấu hình server**
+  tab has a **Làm mới dữ liệu hiển thị của client** box: it shows when each file was last written and rebuilds them
+  one after another with a progress bar. Press it after each build; players reload the page (F5).
 - **Database moved to MariaDB:** SQL Server needs about 2 GB of RAM and has no ARM build. The
   procedures were translated to MariaDB (see [Database](README.md#database)).
 - **Old code, newer database:** some stored procedures in the original database expected different

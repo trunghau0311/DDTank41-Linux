@@ -175,6 +175,29 @@ try {
         case 'rebuild_items':
             out(['count' => rebuild_obtainable()]);
 
+        case 'resource_status':
+            // when each file was last written, from the game's web server (Last-Modified)
+            $list = [];
+            foreach (CLIENT_RESOURCES as $name => $label) {
+                $ch = curl_init(cfg()['request_url'] . '/' . $name . '.xml');
+                curl_setopt_array($ch, [CURLOPT_NOBODY => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_FILETIME => true,
+                    CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_TIMEOUT => 10]);
+                curl_exec($ch);
+                $time = curl_getinfo($ch, CURLINFO_FILETIME);
+                curl_close($ch);
+                $list[] = ['name' => $name, 'label' => $label, 'modified' => $time > 0
+                    ? (new DateTime('@' . $time))->setTimezone(new DateTimeZone('Asia/Ho_Chi_Minh'))->format('d/m/Y H:i:s') : ''];
+            }
+            out(['list' => $list]);
+
+        case 'resource_rebuild':
+            $name = (string) ($in['name'] ?? '');
+            if (!isset(CLIENT_RESOURCES[$name])) {
+                out(['error' => 'Không có file này.']);
+            }
+            [$ok, $warning] = rebuild_request_resource($name);
+            out($ok ? ['ok' => true] : ['error' => $warning]);
+
         case 'item_stats':
             obtainable_ready();
             out([

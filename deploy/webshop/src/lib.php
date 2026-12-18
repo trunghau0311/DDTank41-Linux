@@ -40,9 +40,17 @@ function cfg(): array
 }
 
 /** Rebuilds one client data XML file through Tank.Request's restricted builder endpoint. */
+/**
+ * The client XML files the GM pages change (Tank.Request X.ashx writes X.xml from the database). The game container
+ * is recreated on every build and deploy with its Tank.Request folder from the image, so they go back to the
+ * repository's copies until rebuilt. Only these: a builder writes its file (and reports success) even when the
+ * database read fails, so rebuilding the others (TemplateAllList...) could replace them with empty lists.
+ */
+const CLIENT_RESOURCES = ['LoadPVEItems' => 'Rớt đồ phó bản (icon trong phòng)', 'QuestList' => 'Danh sách nhiệm vụ'];
+
 function rebuild_request_resource(string $resource): array
 {
-    if (!in_array($resource, ['LoadPVEItems', 'QuestList'], true)) {
+    if (!isset(CLIENT_RESOURCES[$resource])) {
         throw new InvalidArgumentException('Unsupported client resource.');
     }
 

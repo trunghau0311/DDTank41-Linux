@@ -147,7 +147,55 @@ $options = [
     <p id="itemStats" class="hint"></p>
     <button type="button" id="rebuildItems">Cập nhật danh sách vật phẩm</button>
 </div>
+<div class="box">
+    <h2>Làm mới dữ liệu hiển thị của client</h2>
+    <p class="hint">Icon đồ rớt trong phòng phó bản và danh sách nhiệm vụ được client đọc từ file XML do máy chủ tạo từ database.
+        <b>Mỗi lần build / upload (mục 3) máy chủ game được tạo lại và các file này trở về bản gốc</b>, nên phòng phó bản lại hiện
+        đồ rớt cũ. Sau mỗi lần build, bấm nút dưới đây; người chơi tải lại trang (F5) để thấy.</p>
+    <table class="options" id="resTable"></table>
+    <progress id="resProgress" value="0" max="1" hidden></progress> <span id="resStep" class="hint"></span>
+    <p><button type="button" id="resRebuild" disabled>Làm mới tất cả</button></p>
+    <p class="msg" id="resMsg" hidden></p>
+</div>
 <?php page_foot('
+var resTable = document.getElementById("resTable"), resProgress = document.getElementById("resProgress");
+var resStep = document.getElementById("resStep"), resRebuild = document.getElementById("resRebuild"), resMsg = document.getElementById("resMsg");
+var resList = [];
+function resShow() {
+    return api("resource_status", {}, true).then(function (r) {
+        if (r.error) { say(resMsg, r.error, false); return; }
+        resList = r.list;
+        resTable.innerHTML = "";
+        resList.forEach(function (f) {
+            f.cell = el("td", { class: "hint", text: f.modified ? "cập nhật lúc " + f.modified : "chưa có file" });
+            resTable.appendChild(el("tr", {}, [el("td", { text: f.label + " (" + f.name + ".xml)" }), f.cell]));
+        });
+        resRebuild.disabled = false;
+    });
+}
+resShow();
+resRebuild.onclick = function () {
+    resRebuild.disabled = true;
+    resProgress.hidden = false; resProgress.max = resList.length; resProgress.value = 0;
+    var failed = [];
+    var chain = Promise.resolve();
+    resList.forEach(function (f, i) {
+        chain = chain.then(function () {
+            resStep.textContent = (i + 1) + "/" + resList.length + ": đang làm mới " + f.name + ".xml...";
+            f.cell.textContent = "đang làm mới...";
+            return api("resource_rebuild", { name: f.name }, true).then(function (r) {
+                resProgress.value = i + 1;
+                if (r.error) { failed.push(f.name); f.cell.textContent = "LỖI: " + r.error; }
+                else f.cell.textContent = "xong";
+            });
+        });
+    });
+    chain.then(function () {
+        resStep.textContent = resList.length + "/" + resList.length + " xong.";
+        say(resMsg, failed.length ? "Lỗi: " + failed.join(", ") : "Đã làm mới xong. Người chơi tải lại trang (F5) để thấy.", !failed.length);
+        return resShow();
+    });
+};
 var cfgMsg = document.getElementById("cfgMsg"), itemStats = document.getElementById("itemStats");
 function showStats() {
     api("item_stats", {}, true).then(function (r) {
