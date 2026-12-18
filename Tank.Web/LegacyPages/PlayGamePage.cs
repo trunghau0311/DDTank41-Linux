@@ -123,7 +123,8 @@ namespace Tank.Web.LegacyPages
             }
             html = html.Replace("</body>", extra + "</body>");
 
-            context.Response.ContentType = "text/html; charset=utf-8";
+            context.Response.ContentType = "text/html";
+            context.Response.Charset = "utf-8";  // the adapter rejects "; charset=" inside ContentType
             context.Response.Write(html);
         }
     }

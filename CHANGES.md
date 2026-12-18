@@ -190,6 +190,8 @@ The original GameAdmin site (WebForms) runs again on .NET 8 (`GameAdmin.Web`), w
 - **Lag when shooting in the first turns of a battle:** the particle effects of a shot are very slow under Ruffle.
   They are now off by default (setting saved under a new key, so they start off once for every player); they can
   be turned on again in the game settings.
+- **Game page blank after login (`playgame.aspx` error 500):** the page set its type as `text/html; charset=utf-8` in one
+  value, which the ASP.NET compatibility layer rejects. The type and the character set are now set separately.
 - **Ruffle stuck at the loading screen ("1/13", the bar filling to 100% again and again):** the client rebuilt
   for the particle setting above recompiled `SharedManager`, whose settings loader ended in `return` inside
   `try`/`catch` with a `finally`. The compiler turned that into code Flash Player accepts but Ruffle rejects
