@@ -123,7 +123,8 @@ has no male/female items (only one when the group has only one). Weapons are the
 (Top 1), Cá Chép - Đội Vô Địch (Top 2), Thánh Kiếm Theia (Top 3). Every equipment list has 21 or more items, so a
 21-card board shows 21 different items.
 
-**New-player quests "Tân thủ chiến đấu 1–10"** (IDs 1591 down to 1582, levels 1–70), in the quest window's **[Sự kiện]** group (`QuestID` 3). A chain: each quest needs one
+**New-player quests "Tân thủ chiến đấu 1–10"** (IDs 1591 down to 1582, levels 1–70), in the quest window's **[phụ]** (side quest) group, `QuestID` 1: the [Sự kiện] group holds about 30 open quests
+at that level and the chain got lost far down its list. A chain: each quest needs one
 battle of any kind and opens the next, so ten battles give a full Top 4 set (Top 3 for eyes, and for male face
 decorations, which have no Top 4 item). Where a type has more than one item, the first two by ID (per gender) are a
 choice of one. Items that can be strengthened come at +12, weapons in their +12 form; items that can be composed come

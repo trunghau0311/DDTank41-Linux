@@ -70,7 +70,9 @@ Tất cả server .NET 8 chạy chung container `game` (`deploy/docker/start.sh`
 - Điều kiện nhiệm vụ loại 5 (`GameFightByRoomCondition`, "Tham gia N trận"): `Para1` 0 trận xếp hạng (Match), 1 phòng tự do,
   2 thám hiểm, 4 phó bản, -1 mọi trận; `Para2` = số trận. Loại 6 tương tự nhưng phải thắng. ID nhiệm vụ mới phải trong 1–1600
   (bitset `QuestSite`), webshop cấp từ 1600 trở xuống. Cột `Quest.QuestID` là nhóm hiển thị trong client
-  (`QuestBubbleMode.as`): 0 [chính], 1 [phụ], 2 hằng ngày, 3 [Sự kiện], 4 VIP. `QuestList.xml` trong `Tank.Request` nén zlib (`gzuncompress`).
+  (`QuestBubbleMode.as`): 0 [chính], 1 [phụ], 2 hằng ngày, 3 [Sự kiện], 4 VIP. Mỗi nhóm chỉ hiện 4 dòng, còn lại phải cuộn
+  (`QuestCateListView.MAX_LIST_LENGTH`); [Sự kiện] và hằng ngày có hàng chục nhiệm vụ mở, nhiệm vụ mới dễ bị chìm → nên để
+  nhiệm vụ tự tạo ở [phụ]. Server có giao mà không thấy: xem `QuestData` của người chơi (`IsComplete` 0 = đang mở). `QuestList.xml` trong `Tank.Request` nén zlib (`gzuncompress`).
   Độ khó: 0 Dễ, 1 Thường, 2 Khó, 3 Anh hùng, 4 Sử thi, -1 mọi độ khó.
 - Danh sách đồ hiện trong phòng phó bản: client đọc `LoadPVEItems.xml` lúc vào game
   (`Source Flash/src/ddt/loader/StartupResourceLoader.as`), và đọc lại (tối đa 10 giây/lần) mỗi khi khung thông tin phòng
