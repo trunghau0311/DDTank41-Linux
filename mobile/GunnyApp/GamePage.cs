@@ -10,7 +10,7 @@ namespace GunnyApp;
 public class GamePage : ContentPage
 {
     private readonly WebView web;
-    private readonly CheckBox keysBox;   // top-center switch of the on-screen keys
+    private readonly CheckBox keysBox;   // switch of the on-screen keys, top left next to ⚙
     private bool clearHistory;           // drop the back list once the home page has loaded (after "Xóa lịch sử")
     private readonly IDispatcherTimer timer;
     private string? overlay;      // overlay.js
@@ -79,9 +79,9 @@ public class GamePage : ContentPage
             StrokeThickness = 1,
             BackgroundColor = Color.FromRgba(0, 0, 0, 0.45),
             Padding = new Thickness(2, 0, 12, 0),
-            Margin = new Thickness(6),
+            Margin = new Thickness(54, 9, 0, 0),  // right of ⚙: the 1-8 keys fill the top right
             HeightRequest = 36,
-            HorizontalOptions = LayoutOptions.Center,
+            HorizontalOptions = LayoutOptions.Start,
             VerticalOptions = LayoutOptions.Start,
             Content = new HorizontalStackLayout
             {

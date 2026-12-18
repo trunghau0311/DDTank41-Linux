@@ -190,6 +190,10 @@ The original GameAdmin site (WebForms) runs again on .NET 8 (`GameAdmin.Web`), w
 - **Lag when shooting in the first turns of a battle:** the particle effects of a shot are very slow under Ruffle.
   They are now off by default (setting saved under a new key, so they start off once for every player); they can
   be turned on again in the game settings.
+- **Mobile app 1.2.0, on-screen keys rearranged:** the 1–8 keys sat under the "Phím bấm" switch and the keys took
+  half of a phone's height. The keys now scale with the screen height (then by the size setting), the arrows form a
+  tight cross bottom left, F, C, X, V and B form an L around BẮN bottom right, 1–8 sit top right, and the "Phím bấm"
+  switch moved to the top left next to ⚙.
 - **Game page blank after login (`playgame.aspx` error 500):** the page set its type as `text/html; charset=utf-8` in one
   value, which the ASP.NET compatibility layer rejects. The type and the character set are now set separately.
 - **Ruffle stuck at the loading screen ("1/13", the bar filling to 100% again and again):** the client rebuilt

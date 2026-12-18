@@ -150,11 +150,11 @@
         'background:rgba(20,26,38,.55);border:2px solid rgba(255,255,255,.55);line-height:1}' +
         '#gunny-pad .b.on{background:rgba(255,204,77,.75);border-color:#ffcc4d;color:#1d2433;text-shadow:none}' +
         '#gunny-pad .b small{font-size:calc(10px*var(--s));font-weight:normal;margin-top:2px}' +
-        '#gunny-pad .dpad .b{width:calc(58px*var(--s));height:calc(58px*var(--s));border-radius:14px;font-size:calc(24px*var(--s))}' +
-        '#gunny-pad .act .b{width:calc(54px*var(--s));height:calc(54px*var(--s));font-size:calc(17px*var(--s))}' +
-        '#gunny-pad .act .b.fire{width:calc(96px*var(--s));height:calc(96px*var(--s));font-size:calc(20px*var(--s));' +
+        '#gunny-pad .dpad .b{width:calc(52px*var(--s));height:calc(52px*var(--s));border-radius:14px;font-size:calc(24px*var(--s))}' +
+        '#gunny-pad .act .b{width:calc(48px*var(--s));height:calc(48px*var(--s));font-size:calc(16px*var(--s))}' +
+        '#gunny-pad .act .b.fire{width:calc(90px*var(--s));height:calc(90px*var(--s));font-size:calc(20px*var(--s));' +
         'background:rgba(190,40,40,.6);border-color:rgba(255,160,160,.8)}' +
-        '#gunny-pad .nums .b{width:calc(40px*var(--s));height:calc(40px*var(--s));border-radius:10px;font-size:calc(16px*var(--s))}' +
+        '#gunny-pad .nums .b{width:calc(36px*var(--s));height:calc(36px*var(--s));border-radius:10px;font-size:calc(15px*var(--s))}' +
         '#gunny-pad.nonums .nums{display:none}';
 
     var root = null;
@@ -233,22 +233,24 @@
 
         var BL = { h: 'left', v: 'bottom' }, BR = { h: 'right', v: 'bottom' }, TR = { h: 'right', v: 'top' };
         var d = group('dpad');
-        button(d, '▲', '', KEYS.up, true, '', 72, 134, BL);
-        button(d, '◀', '', KEYS.left, true, '', 10, 72, BL);
-        button(d, '▶', '', KEYS.right, true, '', 134, 72, BL);
-        button(d, '▼', '', KEYS.down, true, '', 72, 10, BL);
+        // cross of 52-unit keys, 2 units apart
+        button(d, '▲', '', KEYS.up, true, '', 62, 116, BL);
+        button(d, '◀', '', KEYS.left, true, '', 8, 62, BL);
+        button(d, '▶', '', KEYS.right, true, '', 116, 62, BL);
+        button(d, '▼', '', KEYS.down, true, '', 62, 8, BL);
 
+        // BẮN in the corner, the other keys in an L around it (a 152-unit square)
         var a = group('act');
-        button(a, 'BẮN', 'Space', KEYS.space, true, 'fire', 14, 14, BR);
-        button(a, 'F', 'Bay', KEYS.f, false, '', 124, 14, BR);
-        button(a, 'B', 'POW', KEYS.b, false, '', 14, 124, BR);
-        button(a, 'X', '', KEYS.x, false, '', 186, 50, BR);
-        button(a, 'C', '', KEYS.c, false, '', 124, 86, BR);
-        button(a, 'V', '', KEYS.v, false, '', 76, 140, BR);
+        button(a, 'BẮN', 'Space', KEYS.space, true, 'fire', 8, 8, BR);
+        button(a, 'F', 'Bay', KEYS.f, false, '', 104, 8, BR);
+        button(a, 'C', '', KEYS.c, false, '', 104, 58, BR);
+        button(a, 'X', '', KEYS.x, false, '', 104, 108, BR);
+        button(a, 'V', '', KEYS.v, false, '', 54, 108, BR);
+        button(a, 'B', 'POW', KEYS.b, false, '', 4, 108, BR);
 
         var nums = group('nums');
         for (var i = 8; i >= 1; i--) {
-            button(nums, String(i), '', KEYS['d' + i], false, '', 66 + (8 - i) * 46, 8, TR);
+            button(nums, String(i), '', KEYS['d' + i], false, '', 8 + (8 - i) * 40, 6, TR);
         }
         configure(CFG);
     }
@@ -257,11 +259,19 @@
         held.slice().forEach(function (r) { r(); });
     }
 
+    /** Key size: the user's scale times the screen's (phones in landscape are only ~360-430 px high). */
+    function size() {
+        if (!root) return;
+        var h = Math.min(window.innerWidth, window.innerHeight) || 480;
+        var auto = Math.max(0.7, Math.min(1.2, h / 480));
+        root.style.setProperty('--s', String((CFG.scale || 1) * auto));
+    }
+
     function configure(c) {
         CFG = c || {};
         window.__gunnyCfg = CFG;
         if (!root) return;
-        root.style.setProperty('--s', String(CFG.scale || 1));
+        size();
         root.style.opacity = String(CFG.opacity || 0.7);
         root.style.display = CFG.controls === false ? 'none' : '';
         root.classList.toggle('nonums', CFG.numbers === false);
@@ -273,6 +283,7 @@
     window.addEventListener('blur', releaseAll);
     document.addEventListener('visibilitychange', function () { if (document.hidden) releaseAll(); });
     window.addEventListener('resize', fit);
+    window.addEventListener('resize', size);
     if (document.body) build(); else document.addEventListener('DOMContentLoaded', build);
     // the game page (iframe, Ruffle player) appears after this page has loaded
     setInterval(fit, 1500);
