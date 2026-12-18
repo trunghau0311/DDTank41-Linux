@@ -79,6 +79,10 @@ namespace Tank.Request
             {
                 log.Error("QuestList", ex);
             }
+            if (!value)
+            {
+                return "Build:QuestList.xml,Fail!";  // keep the last good file rather than an empty list
+            }
 
             result.Add(new XAttribute("value", value));
             result.Add(new XAttribute("message", message));

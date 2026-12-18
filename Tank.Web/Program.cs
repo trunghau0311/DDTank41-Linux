@@ -141,6 +141,28 @@ namespace Tank.Web
             }
             Tank.Request.StaticsMgr.Setup(requestRoot);
             Tank.Request.PlayerManager.Setup();
+            System.Threading.Tasks.Task.Run(RebuildClientLists);
+        }
+
+        /// <summary>
+        /// The game image ships Tank.Request with the repository's LoadPVEItems.xml and QuestList.xml, so a rebuilt
+        /// container would show the original dungeon drops and quests until the GM page saved again: write both from
+        /// the database at startup, retrying while the database is not up (a failed read leaves the file alone).
+        /// </summary>
+        private static void RebuildClientLists()
+        {
+            for (int attempt = 1; attempt <= 30; attempt++)
+            {
+                string drops = Tank.Request.LoadPVEItems.Build(null);
+                string quests = Tank.Request.QuestList.Bulid(null);
+                if (drops.EndsWith("Success!") && quests.EndsWith("Success!"))
+                {
+                    log.Info("Rebuilt LoadPVEItems.xml and QuestList.xml from the database");
+                    return;
+                }
+                System.Threading.Thread.Sleep(10000);
+            }
+            log.Warn("Could not rebuild LoadPVEItems.xml / QuestList.xml from the database at startup");
         }
 
         private static void MapHandlers(WebApplication app, WebSettings settings)

@@ -150,8 +150,8 @@ $options = [
 <div class="box">
     <h2>Làm mới dữ liệu hiển thị của client</h2>
     <p class="hint">Icon đồ rớt trong phòng phó bản và danh sách nhiệm vụ được client đọc từ file XML do máy chủ tạo từ database.
-        <b>Mỗi lần build / upload (mục 3) máy chủ game được tạo lại và các file này trở về bản gốc</b>, nên phòng phó bản lại hiện
-        đồ rớt cũ. Sau mỗi lần build, bấm nút dưới đây; người chơi tải lại trang (F5) để thấy.</p>
+        Các file này được tạo lại khi lưu ở tab Nhiệm vụ / Rớt đồ phó bản và mỗi lần máy chủ game khởi động (sau build).
+        Nếu giờ cập nhật dưới đây cũ hơn lần sửa gần nhất (phòng phó bản vẫn hiện đồ rớt cũ), bấm làm mới; người chơi tải lại trang (F5).</p>
     <table class="options" id="resTable"></table>
     <progress id="resProgress" value="0" max="1" hidden></progress> <span id="resStep" class="hint"></span>
     <p><button type="button" id="resRebuild" disabled>Làm mới tất cả</button></p>

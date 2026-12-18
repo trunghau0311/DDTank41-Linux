@@ -146,13 +146,11 @@ Gói tin client ↔ game dùng chung không gian mã 1 byte. Trước khi thêm 
 - Các XML trong `Tank.Request/` trên container (bảng xếp hạng `CelebBy*`, `LoadPVEItems.xml`, `QuestList.xml`...) do game
   ghi lại khi chạy → **không chép đè** từ repo lên container đang chạy.
   Nhưng `Tank.Request/` nằm **trong image** (`Dockerfile.prebuilt` `COPY Tank.Request`): mỗi lần mục 3 tạo lại container,
-  `LoadPVEItems.xml` và `QuestList.xml` trở về bản trong repo (mất đồ rớt GM, nhiệm vụ tự tạo). Làm mới lại bằng nút
-  "Làm mới dữ liệu hiển thị của client" ở tab GM **Cấu hình server** (action `resource_status` / `resource_rebuild`,
-  danh sách `CLIENT_RESOURCES` trong `lib.php`). Chỉ 2 file đó: builder `.ashx` vẫn ghi file và báo `Success!` cả khi đọc
-  DB lỗi (ghi danh sách rỗng), nên không làm mới hàng loạt các file khác (`TemplateAllList`...).
-  Bản trong repo của 2 file này được chép từ server LanCongTy (18/12/2026, đã có đồ rớt GM và nhiệm vụ Tân thủ):
-  đổi rớt đồ / nhiệm vụ trên trang GM thì chép lại 2 file từ container (`docker cp ddtank-game-1:/srv/ddtank/Tank.Request/...`)
-  vào repo, nếu không bản build sau lại hiện danh sách cũ cho tới khi bấm nút làm mới.
+  `LoadPVEItems.xml` và `QuestList.xml` trở về bản trong repo. Vì vậy Tank.Web khi khởi động tự tạo lại 2 file này từ DB
+  (`Program.RebuildClientLists`, chạy nền, thử lại mỗi 10 s tối đa 30 lần khi DB chưa lên). Hai builder này **không ghi file
+  khi đọc DB lỗi** (trả `Fail!`, giữ file cũ); các builder `.ashx` khác vẫn ghi danh sách rỗng khi lỗi DB. Làm mới bằng tay: nút
+  "Làm mới dữ liệu hiển thị của client" ở tab GM **Cấu hình server** (`resource_status` / `resource_rebuild`,
+  `CLIENT_RESOURCES` trong `lib.php`). Không chép 2 file từ server vào repo: bản trong repo là bản gốc, server tự tạo từ DB.
 
 ## 6. Client Flash dưới Ruffle — lưu ý khi sửa
 

@@ -240,11 +240,10 @@ The original GameAdmin site (WebForms) runs again on .NET 8 (`GameAdmin.Web`), w
 
 - **Dungeon room showed the original drops again after every deploy:** the drop list in the room and the quest list
   come from `LoadPVEItems.xml` and `QuestList.xml`, which the server writes from the database. Those files live in the
-  game image, so each build and upload put the repository's copies back. The webshop GM page's **Cấu hình server**
-  tab has a **Làm mới dữ liệu hiển thị của client** box: it shows when each file was last written and rebuilds them
-  one after another with a progress bar. Press it after each build; players reload the page (F5).
-  The repository's copies of both files are now the LanCongTy server's (with its GM drops and new quests), so a
-  build no longer brings the old lists back until the drops or quests are changed again.
+  game image, so each build and upload put the repository's copies back. The web server now writes both from the
+  database when it starts (retrying until the database is up), and no longer replaces them with an empty list when the
+  database cannot be read. The webshop GM page's **Cấu hình server** tab also has a **Làm mới dữ liệu hiển thị của
+  client** box: it shows when each file was last written and rebuilds them with a progress bar.
 - **Database moved to MariaDB:** SQL Server needs about 2 GB of RAM and has no ARM build. The
   procedures were translated to MariaDB (see [Database](README.md#database)).
 - **Old code, newer database:** some stored procedures in the original database expected different

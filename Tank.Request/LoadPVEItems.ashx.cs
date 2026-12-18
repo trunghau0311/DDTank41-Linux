@@ -67,6 +67,10 @@ namespace Tank.Request
             {
                 log.Error("LoadPVEItems", ex);
             }
+            if (!value)
+            {
+                return "Build:LoadPVEItems.xml,Fail!";  // keep the last good file rather than an empty list
+            }
 
             result.Add(new XAttribute("value", value));
             result.Add(new XAttribute("message", message));
