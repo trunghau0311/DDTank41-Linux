@@ -244,6 +244,7 @@ The original GameAdmin site (WebForms) runs again on .NET 8 (`GameAdmin.Web`), w
   database when it starts (retrying until the database is up), and no longer replaces them with an empty list when the
   database cannot be read. The webshop GM page's **Cấu hình server** tab also has a **Làm mới dữ liệu hiển thị của
   client** box: it shows when each file was last written and rebuilds them with a progress bar.
+  The **Rớt đồ phó bản** tab has its own **Cập nhật lại toàn bộ item phó bản lên game** button for the drop list.
 - **Database moved to MariaDB:** SQL Server needs about 2 GB of RAM and has no ARM build. The
   procedures were translated to MariaDB (see [Database](README.md#database)).
 - **Old code, newer database:** some stored procedures in the original database expected different

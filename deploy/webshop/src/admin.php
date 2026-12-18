@@ -423,6 +423,9 @@ load();
 ?>
 <div class="box">
     <h2>Vật phẩm rớt đang cài</h2>
+    <p><button type="button" id="dRebuild">Cập nhật lại toàn bộ item phó bản lên game</button>
+        <span class="hint">Làm mới icon đồ rớt trong phòng phó bản; người chơi tải lại trang (F5) để thấy.</span></p>
+    <p class="msg" id="dRebuildMsg" hidden></p>
     <?php if (!$groups): ?>
         <p class="hint">Chưa cài vật phẩm rớt nào.</p>
     <?php else: ?>
@@ -487,6 +490,14 @@ document.getElementById("dSave").onclick = function () {
         btn.disabled = false;
         say(dMsg, [r.ok, r.warning].filter(Boolean).join(" ") || r.error, !!r.ok && !r.warning);
         if (r.ok && !r.warning) setTimeout(function () { location.href = "?tab=drop"; }, 800);
+    });
+};
+document.getElementById("dRebuild").onclick = function () {
+    var btn = this, m = document.getElementById("dRebuildMsg");
+    btn.disabled = true; say(m, "Đang cập nhật...", true);
+    api("resource_rebuild", { name: "LoadPVEItems" }, true).then(function (r) {
+        btn.disabled = false;
+        say(m, r.ok ? "Đã cập nhật toàn bộ item phó bản." : (r.error || "Lỗi"), !!r.ok);
     });
 };
 itemBrowser(document.getElementById("picker"), { cats: ' . $catsJson . ', onPick: addDrop });
