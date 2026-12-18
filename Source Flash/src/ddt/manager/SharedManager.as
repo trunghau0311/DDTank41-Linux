@@ -643,16 +643,13 @@ package ddt.manager
                   this.halliconExperienceStep = so.data["halliconExperienceStep"];
                }
             }
-            return;
          }
          catch(e:Error)
          {
-            return;
          }
-         finally
-         {
-            this.changed();
-         }
+         // Not a finally block: FFDec compiles return + finally with an unbalanced scope stack, which Flash
+         // Player accepts but Ruffle rejects (VerifyError #1031), so the game stopped at the loading screen.
+         this.changed();
       }
       
       public function save() : void

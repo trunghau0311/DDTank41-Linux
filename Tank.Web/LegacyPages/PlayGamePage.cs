@@ -32,6 +32,34 @@ namespace Tank.Web.LegacyPages
             + "apply(); setInterval(apply, 2000);"
             + "})();</script>";
 
+        /// <summary>
+        /// Ruffle graphics settings, read from the browser's storage before Ruffle loads. Quality: low (no
+        /// anti-aliasing), medium (2x), high (4x, slow on weak or integrated GPUs). Renderer: Ruffle's own pick,
+        /// or forced to one of its WebGL renderers (which one is faster depends on the GPU and its driver).
+        /// Defaults: low on phones, medium on computers.
+        /// </summary>
+        private const string RuffleGraphicsConfig =
+            "var ddtGfx = (function () {"
+            + "var g = { quality: /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 'low' : 'medium', renderer: '' };"
+            + "try { var q = localStorage.getItem('ddtQuality'), r = localStorage.getItem('ddtRenderer');"
+            + " if (q === 'low' || q === 'medium' || q === 'high') g.quality = q;"
+            + " if (r === 'webgl' || r === 'wgpu-webgl') g.renderer = r; } catch (e) {}"
+            + "return g; })();";
+
+        /// <summary>The page's controls for the settings above; a change is saved and the page reloads.</summary>
+        private const string RuffleGraphicsControl =
+            "<label style=\"margin-right:14px;white-space:nowrap\">Đồ họa <select id=\"ddtQuality\">"
+            + "<option value=\"low\">Thấp (nhanh nhất)</option><option value=\"medium\">Vừa</option><option value=\"high\">Cao</option></select></label>"
+            + "<label style=\"margin-right:14px;white-space:nowrap\">Renderer <select id=\"ddtRenderer\">"
+            + "<option value=\"\">Tự động</option><option value=\"webgl\">WebGL</option><option value=\"wgpu-webgl\">WebGL (wgpu)</option></select></label>"
+            + "<script>(function () {"
+            + "var q = document.getElementById('ddtQuality'), r = document.getElementById('ddtRenderer');"
+            + "q.value = ddtGfx.quality; r.value = ddtGfx.renderer;"
+            + "function change() { if (!confirm('Tải lại trang để áp dụng?')) { q.value = ddtGfx.quality; r.value = ddtGfx.renderer; return; }"
+            + " try { localStorage.setItem('ddtQuality', q.value); localStorage.setItem('ddtRenderer', r.value); } catch (e) {} location.reload(); }"
+            + "q.addEventListener('change', change); r.addEventListener('change', change);"
+            + "})();</script>";
+
         public bool IsReusable => false;
 
         private static string Setting(string key) => ConfigurationManager.AppSettings[key];
@@ -77,7 +105,7 @@ namespace Tank.Web.LegacyPages
 
             string extra =
                 "<div style=\"position:fixed;left:0;right:0;bottom:0;padding:6px 10px;background:#000c;color:#ddd;font:12px sans-serif;word-break:break-all\">"
-                + (WebSettings.Current.Ruffle ? RuffleVolumeControl : "")
+                + (WebSettings.Current.Ruffle ? RuffleVolumeControl + RuffleGraphicsControl : "")
                 + "Standalone Flash Player: <code style=\"user-select:all\">" + WebUtility.HtmlEncode(swfUrl) + "</code>"
                 + (WebSettings.Current.Ruffle ? " &middot; running in Ruffle (Flash emulator)" : "")
                 + "</div>";
@@ -85,13 +113,17 @@ namespace Tank.Web.LegacyPages
             {
                 // deviceFontRenderer "canvas": text in device fonts (most of the UI) is drawn with the browser's
                 // fonts; Ruffle's built-in fallback font has no Vietnamese stacked diacritics (ắ, ầ, ậ...).
-                // quality "low" on phones: no anti-aliasing, the AS3 game is too heavy for them under Ruffle.
-                extra = "<script>window.RufflePlayer = window.RufflePlayer || {}; window.RufflePlayer.config = { allowScriptAccess: true, autoplay: \"on\", unmuteOverlay: \"hidden\", logLevel: \"warn\", quality: (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? \"low\" : \"high\"), deviceFontRenderer: \"canvas\", socketProxy: " + SocketProxy.RuffleConfig(WebSettings.Current) + " };</script>"
+                // quality / renderer: RuffleGraphicsConfig. The quality param of the page's <object>/<embed> is removed:
+                // Ruffle lets element params override window.RufflePlayer.config, so its "high" (4x anti-aliasing) won
+                // everywhere, phones included, and made the game lag on weak GPUs.
+                html = Regex.Replace(html, @"<param\s+name=""quality""[^>]*>\s*", "", RegexOptions.IgnoreCase);
+                html = Regex.Replace(html, @"\s+quality=""[^""]*""", "", RegexOptions.IgnoreCase);
+                extra = "<script>" + RuffleGraphicsConfig + " window.RufflePlayer = window.RufflePlayer || {}; window.RufflePlayer.config = { allowScriptAccess: true, autoplay: \"on\", unmuteOverlay: \"hidden\", logLevel: \"warn\", quality: ddtGfx.quality, preferredRenderer: ddtGfx.renderer || null, deviceFontRenderer: \"canvas\", socketProxy: " + SocketProxy.RuffleConfig(WebSettings.Current) + " };</script>"
                     + "<script src=\"" + WebUtility.HtmlEncode(WebSettings.Current.RuffleUrl) + "\"></script>" + extra;
             }
             html = html.Replace("</body>", extra + "</body>");
 
-            context.Response.ContentType = "text/html";
+            context.Response.ContentType = "text/html; charset=utf-8";
             context.Response.Write(html);
         }
     }

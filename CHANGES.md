@@ -189,6 +189,11 @@ The original GameAdmin site (WebForms) runs again on .NET 8 (`GameAdmin.Web`), w
 - **Lag when shooting in the first turns of a battle:** the particle effects of a shot are very slow under Ruffle.
   They are now off by default (setting saved under a new key, so they start off once for every player); they can
   be turned on again in the game settings.
+- **Ruffle stuck at the loading screen ("1/13", the bar filling to 100% again and again):** the client rebuilt
+  for the particle setting above recompiled `SharedManager`, whose settings loader ended in `return` inside
+  `try`/`catch` with a `finally`. The compiler turned that into code Flash Player accepts but Ruffle rejects
+  (`VerifyError #1031: Scope depth is unbalanced`), so the game stopped right after loading `2.png` and the
+  loading animation kept looping. The loader now calls `changed()` after the `try`/`catch`, without `finally`.
 
 ### Game server
 

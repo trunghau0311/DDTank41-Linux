@@ -157,6 +157,13 @@ Gói tin client ↔ game dùng chung không gian mã 1 byte. Trước khi thêm 
   Màn thưởng sau trận đã bỏ chụp bản đồ + motion blur (`GameView`, `ExpView`).
 - `LoaderManager` giữ loader theo URL: muốn tải lại file đã tải phải thêm tham số khác vào URL (xem `MapManager.refreshDungeonDrops`).
 - FFDec `-replace` chỉ thay class **đã có** trong SWF: thêm code vào class sẵn có, không tạo class mới.
+- **Không dùng `finally`** (nhất là `return` trong `try`/`catch` có `finally`) trong class sẽ patch: FFDec biên dịch ra
+  bytecode lệch scope, Flash thật chạy nhưng Ruffle báo `VerifyError #1031: Scope depth is unbalanced` → client kẹt ở
+  màn tải "1/13" (thanh tải chạy 0→100% lặp lại; `DDT_Loading.swf` không có lỗi nào hiện ra). Ruffle chỉ kiểm tra một
+  hàm khi gọi lần đầu, nên lỗi có thể chỉ hiện khi mở đúng màn hình đó.
+- Thử client bằng Ruffle desktop (bản trùng với trang web, `gh release download v0.8.0 -R ruffle-rs/ruffle`): chạy
+  `ruffle.exe --storage memory "<site>/flash/Loading.swf?user=x&key=y&config=<site>/flash/config.xml"` với `RUST_LOG=warn`,
+  lỗi AVM2 (VerifyError...) in ra stderr. Không cần tài khoản để qua bước tải 2.png và các UI module.
 
 ## 7. Build, deploy, git
 

@@ -30,7 +30,9 @@
 #                  shown or the dungeon / difficulty changes, so drops changed on the GM page show without F5.
 #   ddt.manager.SharedManager
 #                  the shot particle effects are off by default (saved as showParticleV2): very slow in
-#                  Ruffle, the first turns of a battle lagged when a shot was fired.
+#                  Ruffle, the first turns of a battle lagged when a shot was fired. Its load() has no finally
+#                  block: FFDec compiled return + finally into code Ruffle rejects (VerifyError #1031), and the
+#                  client stopped at the loading screen.
 #   game.view.GameView, game.view.experience.ExpView
 #                  the reward screen after a battle skips the map snapshot and the motion-blur tweens: both
 #                  use BitmapData.draw, a slow GPU readback in Ruffle that made the game stutter there.
